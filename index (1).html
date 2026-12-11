@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>Raccolta Barcode</title>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<style>
+  :root {
+    --bg: #F2F2F7;
+    --card: #FFFFFF;
+    --fill: rgba(118, 118, 128, 0.12);
+    --ink: #000000;
+    --ink-2: #636366;
+    --sep: rgba(60, 60, 67, 0.18);
+    --blu: #007AFF;
+    --blu-velo: rgba(0, 122, 255, 0.12);
+    --rosso: #D70015;
+    --rosso-velo: rgba(255, 59, 48, 0.14);
+    --arancio: #A84A00;
+    --verde: #248A3D;
+    --verde-velo: rgba(52, 199, 89, 0.16);
+    --raggio: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1C1C1E;
+      --fill: rgba(118, 118, 128, 0.24);
+      --ink: #FFFFFF;
+      --ink-2: #A1A1A8;
+      --sep: rgba(84, 84, 88, 0.65);
+      --blu: #0A84FF;
+      --blu-velo: rgba(10, 132, 255, 0.2);
+      --rosso: #FF6961;
+      --rosso-velo: rgba(255, 69, 58, 0.22);
+      --arancio: #FFB340;
+      --verde: #30D158;
+      --verde-velo: rgba(48, 209, 88, 0.2);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { color-scheme: light dark; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, "Segoe UI", Roboto, sans-serif;
+    font-size: 17px; line-height: 1.35; letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+  }
+  button, input, select { font: inherit; letter-spacing: inherit; color: inherit; }
+  button { cursor: pointer; border: none; background: none; padding: 0; }
+  button:active { opacity: 0.6; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  :focus-visible { outline: 3px solid var(--blu); outline-offset: 2px; }
+  input:focus-visible, select:focus-visible { outline-offset: 0; }
+
+  .wrap {
+    max-width: 600px; margin: 0 auto;
+    padding: calc(18px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  header { padding: 8px 4px 0; }
+  h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; margin: 0; }
+  .sub { color: var(--ink-2); font-size: 15px; margin: 4px 0 0; }
+  .sub button { color: var(--blu); font-size: 15px; }
+  .label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--ink-2); margin: 0 0 7px; padding: 0 16px; }
+  .nota { font-size: 13px; color: var(--ink-2); margin: 7px 0 0; padding: 0 16px; }
+  .nota.allarme { color: var(--arancio); font-weight: 600; }
+  .nota.ok { color: var(--verde); font-weight: 600; }
+  .nota:empty { display: none; }
+
+  /* ---------- gruppi di campi in stile elenco ---------- */
+  .gruppo { background: var(--card); border-radius: var(--raggio); overflow: hidden; }
+  .riga { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 6px 16px; position: relative; }
+  .riga + .riga::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 0.5px solid var(--sep); }
+  .riga > label, .riga > .nome { flex: none; width: 128px; font-size: 16px; }
+  .riga input, .riga select {
+    flex: 1; min-width: 0; height: 38px; border: none; background: transparent; font-size: 17px; text-align: right;
+  }
+  .riga input::placeholder { color: var(--ink-2); opacity: 0.6; }
+  .riga select { text-align: right; text-align-last: right; appearance: none; -webkit-appearance: none; color: var(--blu); padding-right: 2px; }
+  .riga .piccolo { flex: 0 0 76px; }
+  .riga .eur { color: var(--ink-2); flex: none; }
+  .riga input[type="date"] { color: var(--ink); }
+  .riga input:disabled { opacity: 0.4; }
+  .riga input[type="checkbox"] { flex: none; width: 24px; height: 24px; accent-color: var(--blu); }
+  .calcolato { font-size: 12px; color: var(--ink-2); flex: none; }
+
+  .stepper { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .stepper button { width: 40px; height: 34px; border-radius: 8px; background: var(--fill); font-size: 22px; font-weight: 500; line-height: 1; }
+  .stepper output { min-width: 36px; text-align: center; font-size: 18px; font-weight: 600; }
+
+  /* ---------- fotocamera ---------- */
+  .camera {
+    position: relative; aspect-ratio: 16 / 9; background: #0B0B0C; border-radius: var(--raggio); overflow: hidden;
+    display: none; align-items: center; justify-content: center; margin-bottom: 10px;
+  }
+  .camera.on, .camera.msg { display: flex; }
+  .camera video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .camera:not(.on) video { display: none; }
+  .mirino { position: absolute; inset: 14% 9%; border: 2px solid rgba(255, 255, 255, 0.75); border-radius: 14px; pointer-events: none; display: none; }
+  .camera.on .mirino { display: block; }
+  .mirino::after {
+    content: ""; position: absolute; left: 10px; right: 10px; top: 50%; height: 2px; border-radius: 2px;
+    background: #FF453A; box-shadow: 0 0 10px #FF453A; animation: sweep 2.4s ease-in-out infinite;
+  }
+  @keyframes sweep { 0%, 100% { transform: translateY(-28px); } 50% { transform: translateY(28px); } }
+  @media (prefers-reduced-motion: reduce) { .mirino::after { animation: none; } }
+  .camera-msg { position: absolute; padding: 16px; text-align: center; color: #EBEBF5; font-size: 14px; max-width: 330px; }
+  .camera.on .camera-msg { display: none; }
+  .camera-msg b { display: block; font-size: 16px; color: #FFFFFF; margin-bottom: 4px; }
+  .camera-msg .tecnico { display: block; margin-top: 8px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: #AEAEB2; word-break: break-word; }
+
+  /* ---------- pulsanti ---------- */
+  .primary, .ghost, .danger {
+    height: 50px; border-radius: 14px; font-size: 17px; font-weight: 600; padding: 0 18px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .primary { background: var(--blu); color: #FFFFFF; }
+  .ghost { background: var(--blu-velo); color: var(--blu); }
+  .danger { background: var(--rosso-velo); color: var(--rosso); }
+  .largo { width: 100%; }
+  .fila { display: flex; gap: 10px; }
+  .fila > * { flex: 1; }
+  .btn-scan { height: 38px; padding: 0 12px; border-radius: 10px; background: var(--blu-velo); color: var(--blu); font-size: 15px; font-weight: 600; flex: none; }
+  .btn-mic { width: 38px; height: 38px; border-radius: 10px; background: var(--blu-velo); color: var(--blu); flex: none; display: inline-flex; align-items: center; justify-content: center; }
+  .btn-mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .btn-mic rect { fill: currentColor; stroke: none; }
+  .btn-mic.ascolta { background: var(--rosso-velo); color: var(--rosso); animation: pulsa 1.1s ease-in-out infinite; }
+  @keyframes pulsa { 50% { box-shadow: 0 0 0 6px var(--rosso-velo); } }
+  @media (prefers-reduced-motion: reduce) { .btn-mic.ascolta { animation: none; } }
+
+  /* ---------- barra in basso ---------- */
+  .barra {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    background: var(--bg);
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    border-top: 0.5px solid var(--sep);
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+  .barra .dentro { max-width: 600px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+  .conteggio { flex: 1; min-width: 0; font-size: 15px; color: var(--ink-2); }
+  .conteggio b { color: var(--ink); font-size: 17px; }
+  .conteggio small { display: block; font-size: 13px; }
+  .differenza { margin-top: 8px; font-size: 15px; font-weight: 600; }
+  .differenza.ok { color: var(--verde); }
+  .differenza.allarme { color: var(--arancio); }
+
+  /* ---------- riepilogo ---------- */
+  .prodotto { background: var(--card); border-radius: var(--raggio); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .prodotto .testa { display: flex; align-items: baseline; gap: 10px; }
+  .prodotto .codice { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 16px; font-weight: 600; flex: 1; min-width: 0; word-break: break-all; }
+  .prodotto .codice.vuoto { font-family: inherit; color: var(--ink-2); font-weight: 500; }
+  .prodotto .pezzi { font-size: 15px; color: var(--ink-2); flex: none; }
+  .dettagli { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 15px; margin: 0; }
+  .dettagli dt { color: var(--ink-2); }
+  .dettagli dd { margin: 0; text-align: right; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--verde-velo); color: var(--verde); margin-left: 6px; }
+  .prodotto .fila button { height: 38px; font-size: 15px; border-radius: 10px; }
+  .vuoto-lista { text-align: center; color: var(--ink-2); padding: 30px 16px; }
+  .negozio-riep { background: var(--card); border-radius: var(--raggio); padding: 14px 16px; font-size: 16px; }
+  .negozio-riep span { color: var(--ink-2); display: block; font-size: 13px; text-transform: uppercase; margin-bottom: 2px; }
+  /* ---------- busta del banco ---------- */
+  .gruppo.banco .normale { display: none !important; }
+  .voce-testa { min-height: 34px !important; font-size: 13px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--ink-2); justify-content: space-between; }
+  .voce-testa button { color: var(--rosso); font-size: 14px; font-weight: 600; text-transform: none; padding: 4px 0 4px 12px; }
+  .riep-nota { font-size: 13px; color: var(--ink-2); display: block; margin-top: 4px; }
+  /* ---------- colori del modulo (Carlo, 11/12/2026): quante ne compro / com'è fatta la confezione ---------- */
+  .riga.sez-pezzi { background: var(--blu-velo); box-shadow: inset 4px 0 0 var(--blu); }
+  .riga.sez-formato { background: var(--verde-velo); box-shadow: inset 4px 0 0 var(--verde); }
+  /* ---------- prezzo proposto, prodotti sospetti, negozio vicino (11/12/2026) ---------- */
+  .btn-piccolo { height: 32px; padding: 0 10px; border-radius: 8px; background: var(--blu-velo); color: var(--blu); font-size: 14px; font-weight: 600; flex: none; }
+  .sospetti { margin: 6px 0 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); font-weight: 400; }
+  .proposta-negozio { background: var(--blu-velo); border-radius: var(--raggio); padding: 12px 14px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .proposta-negozio b { font-size: 16px; }
+  .proposta-negozio .fila button { height: 42px; font-size: 16px; border-radius: 12px; }
+  .proposta-negozio .vicini { display: flex; flex-direction: column; gap: 6px; }
+  .proposta-negozio .vicini button { text-align: left; padding: 10px 12px; border-radius: 10px; background: var(--card); font-size: 15px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1 id="titolo">Raccolta Barcode</h1>
+    <p class="sub" id="stato-foglio"></p>
+  </header>
+
+  <!-- =================== INSERIMENTO =================== -->
+  <div id="vista-inserimento" style="display: contents">
+
+    <section>
+      <p class="label">Scontrino</p>
+      <div class="gruppo">
+        <div class="riga">
+          <label for="documento">N. documento</label>
+          <input id="documento" inputmode="numeric" placeholder="0000-0000" maxlength="9" autocomplete="off">
+        </div>
+        <div class="riga">
+          <label for="data-scontrino">Data scontrino</label>
+          <input type="date" id="data-scontrino">
+        </div>
+      </div>
+      <p class="nota" id="nota-scontrino">Solo se hai già pagato: in fondo allo scontrino, «DOCUMENTO N. 0026-0056».</p>
+    </section>
+
+    <section>
+      <p class="label">Negozio</p>
+      <div class="gruppo">
+        <div class="riga">
+          <input id="negozio" list="negozi" placeholder="Es. ESSELUNGA SARONNO" autocomplete="off" style="text-align: left" aria-label="negozio">
+          <datalist id="negozi"></datalist>
+          <button class="btn-mic" id="btn-dove" type="button" aria-label="cerca il negozio dove sono" title="Dove sono?"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
+          <button class="btn-mic" id="mic-negozio" type="button" aria-label="detta il negozio" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
+        </div>
+      </div>
+      <div class="proposta-negozio" id="proposta-negozio" hidden></div>
+      <p class="nota" id="nota-negozio">Resta lo stesso per tutta la spesa. Scegli dall'elenco i negozi già visti negli scontrini.</p>
+    </section>
+
+    <section>
+      <p class="label" id="label-prodotto">Prodotto</p>
+      <div class="camera" id="camera">
+        <video id="video" playsinline muted></video>
+        <div class="mirino"></div>
+        <div class="camera-msg" id="camera-msg"></div>
+      </div>
+      <div class="gruppo" id="gruppo-prodotto">
+        <div class="riga">
+          <label for="barcode">Barcode</label>
+          <input id="barcode" inputmode="numeric" placeholder="Scrivi o leggi" autocomplete="off">
+          <button class="btn-scan" id="btn-camera" type="button">Fotocamera</button>
+        </div>
+        <div class="riga">
+          <label for="banco">Busta del banco</label>
+          <input type="checkbox" id="banco">
+          <span class="calcolato" style="margin-left: auto">più prodotti, un'etichetta</span>
+        </div>
+        <div class="riga normale">
+          <label for="marca">Marca</label>
+          <input id="marca" placeholder="Es. GRANAROLO" autocomplete="off" autocapitalize="characters">
+          <button class="btn-mic" id="mic-marca" type="button" aria-label="detta la marca" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
+        </div>
+        <div class="riga normale">
+          <label for="alimento">Alimento</label>
+          <input id="alimento" placeholder="Es. LATTE INTERO" autocomplete="off" autocapitalize="characters">
+          <button class="btn-mic" id="mic-alimento" type="button" aria-label="detta l'alimento" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
+        </div>
+        <div class="riga normale sez-pezzi">
+          <span class="nome">Pezzi</span>
+          <div class="stepper">
+            <button type="button" id="meno" aria-label="un pezzo in meno">−</button>
+            <output id="pezzi">1</output>
+            <button type="button" id="piu" aria-label="un pezzo in più">+</button>
+          </div>
+        </div>
+        <div class="riga normale sez-formato">
+          <label for="per-conf">Confezione da</label>
+          <input id="per-conf" inputmode="numeric" placeholder="1" autocomplete="off">
+          <span class="eur">pz</span>
+        </div>
+        <div class="riga normale sez-formato">
+          <label for="quantita" id="label-quantita">Quantità</label>
+          <input id="quantita" inputmode="decimal" placeholder="Es. 500" autocomplete="off">
+          <select id="unita" class="piccolo" aria-label="unità">
+            <option value="G">gr</option>
+            <option value="KG">kg</option>
+            <option value="ML">ml</option>
+            <option value="CL">cl</option>
+            <option value="LT">lt</option>
+            <option value="PZ">pezzi</option>
+            <option value="UOVA">uova</option>
+            <option value="ROTOLI">rotoli</option>
+          </select>
+        </div>
+        <div class="riga normale">
+          <label for="prezzo-conf" id="label-prezzo-conf">Prezzo confezione</label>
+          <input id="prezzo-conf" inputmode="decimal" placeholder="0,00" autocomplete="off">
+          <span class="eur">€</span>
+          <button class="btn-piccolo" id="btn-prezzo-cambiato" type="button" hidden>Prezzo cambiato</button>
+        </div>
+        <div class="riga normale">
+          <label for="scontato">Scontato</label>
+          <input type="checkbox" id="scontato">
+          <input id="sconto-perc" list="percentuali" inputmode="decimal" placeholder="scegli o scrivi" autocomplete="off" disabled aria-label="percentuale di sconto">
+          <datalist id="percentuali"></datalist>
+          <span class="eur">%</span>
+        </div>
+        <div class="riga normale" id="riga-prezzo-pieno" hidden>
+          <label for="prezzo-pieno">Prezzo pieno</label>
+          <span class="calcolato" id="calcolato-pieno"></span>
+          <input id="prezzo-pieno" inputmode="decimal" placeholder="0,00" autocomplete="off">
+          <span class="eur">€</span>
+        </div>
+        <div class="riga normale">
+          <label for="prezzo-kg" id="label-kg">Prezzo al kg</label>
+          <span class="calcolato" id="calcolato"></span>
+          <input id="prezzo-kg" inputmode="decimal" placeholder="0,00" autocomplete="off">
+          <span class="eur">€</span>
+        </div>
+        <div class="riga normale" id="riga-pieno" hidden>
+          <label for="prezzo-kg-pieno" id="label-pieno">Prezzo al kg pieno</label>
+          <span class="calcolato">senza sconto</span>
+          <input id="prezzo-kg-pieno" readonly tabindex="-1">
+          <span class="eur">€</span>
+        </div>
+        <div class="riga normale" id="riga-pezzo" hidden>
+          <label for="prezzo-pezzo">Prezzo a pezzo</label>
+          <span class="calcolato">calcolato</span>
+          <input id="prezzo-pezzo" readonly tabindex="-1">
+          <span class="eur">€</span>
+        </div>
+        <div class="riga normale">
+          <label for="sfuso">Sfuso (sacchetto)</label>
+          <input type="checkbox" id="sfuso">
+          <span class="calcolato" style="margin-left: auto">frutta e verdura</span>
+        </div>
+        <div class="riga normale" id="riga-sacchetto" hidden>
+          <label for="prezzo-sacchetto">Sacchetto</label>
+          <span class="calcolato" id="addebito"></span>
+          <input id="prezzo-sacchetto" inputmode="decimal" placeholder="0,01" autocomplete="off">
+          <span class="eur">€</span>
+        </div>
+        <div class="riga normale">
+          <label for="scadenza">Scadenza</label>
+          <input type="date" id="scadenza">
+        </div>
+        <div class="riga">
+          <label for="note-prodotto">Note</label>
+          <input id="note-prodotto" placeholder="Es. PER LA CENA" maxlength="200" autocomplete="off" autocapitalize="characters">
+          <button class="btn-mic" id="mic-note-prodotto" type="button" aria-label="detta la nota" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
+        </div>
+      </div>
+      <div id="banco-voci" hidden>
+        <div class="gruppo" id="elenco-voci" style="margin-top: 10px"></div>
+        <div class="fila" style="margin-top: 10px">
+          <button class="ghost" id="btn-voce" type="button">+ Aggiungi voce</button>
+        </div>
+        <div class="negozio-riep" id="totale-busta" style="margin-top: 10px"></div>
+      </div>
+      <p class="nota" id="nota-prodotto">Nessun campo è obbligatorio. Il prezzo è quello pagato, già scontato.</p>
+    </section>
+
+    <div class="fila">
+      <button class="ghost" id="btn-annulla" type="button" hidden>Annulla</button>
+      <button class="primary largo" id="btn-aggiungi" type="button">Aggiungi alla lista</button>
+    </div>
+  </div>
+
+  <!-- =================== RIEPILOGO =================== -->
+  <div id="vista-riepilogo" style="display: contents" hidden>
+    <div class="negozio-riep" id="riep-negozio"></div>
+    <div id="riep-lista" style="display: flex; flex-direction: column; gap: 12px"></div>
+    <div class="negozio-riep" id="riep-sacchetti" hidden></div>
+    <section id="riep-buste" hidden>
+      <p class="label">Buste e scatole</p>
+      <div class="gruppo">
+        <div class="riga">
+          <span class="nome">Buste</span>
+          <div class="stepper">
+            <button type="button" id="buste-meno" aria-label="una busta in meno">−</button>
+            <output id="buste">0</output>
+            <button type="button" id="buste-piu" aria-label="una busta in più">+</button>
+          </div>
+        </div>
+        <div class="riga">
+          <label for="prezzo-busta">Prezzo a busta</label>
+          <input id="prezzo-busta" inputmode="decimal" placeholder="0,10" autocomplete="off">
+          <span class="eur">€</span>
+        </div>
+        <div class="riga">
+          <span class="nome">Scatole cartone</span>
+          <div class="stepper">
+            <button type="button" id="scatole-meno" aria-label="una scatola in meno">−</button>
+            <output id="scatole">0</output>
+            <button type="button" id="scatole-piu" aria-label="una scatola in più">+</button>
+          </div>
+        </div>
+        <div class="riga">
+          <label for="prezzo-scatola">Prezzo a scatola</label>
+          <input id="prezzo-scatola" inputmode="decimal" placeholder="0,75" autocomplete="off">
+          <span class="eur">€</span>
+        </div>
+      </div>
+      <p class="nota">Contano negli articoli, come lo shopper nella riga «ART» dello scontrino, e nel totale.</p>
+    </section>
+    <section id="riep-note" hidden>
+      <p class="label">Note della spesa</p>
+      <div class="gruppo">
+        <div class="riga">
+          <input id="note-spesa" placeholder="Es. SPESA PER LA SETTIMANA" maxlength="300" autocomplete="off" autocapitalize="characters" style="text-align: left" aria-label="note della spesa">
+          <button class="btn-mic" id="mic-note-spesa" type="button" aria-label="detta la nota della spesa" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <div class="negozio-riep" id="riep-totale" hidden></div>
+    <section id="riep-scontrino" hidden>
+      <p class="label">Totale dello scontrino</p>
+      <div class="gruppo">
+        <div class="riga">
+          <label for="totale-scontrino">Totale pagato</label>
+          <input id="totale-scontrino" inputmode="decimal" placeholder="dallo scontrino" autocomplete="off">
+          <span class="eur">€</span>
+        </div>
+      </div>
+      <p class="nota" id="nota-differenza">Il «TOTALE COMPLESSIVO» stampato sullo scontrino: l'app ti dice se torna con la sua somma.</p>
+    </section>
+    <section>
+      <button class="primary largo" id="btn-invia" type="button">Invia a n8n</button>
+      <p class="nota" id="nota-invio"></p>
+    </section>
+  </div>
+
+</div>
+
+<div class="barra">
+  <div class="dentro">
+    <div class="conteggio" id="conteggio"></div>
+    <button class="ghost" id="btn-vista" type="button">Riepilogo</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var API = "https://carlo-bucciante.app.n8n.cloud/webhook/raccolta-barcode-5m8x3";
+  var MEMORIA = "raccolta-barcode-v1";
+  var PERCENTUALI = [5, 10, 15, 20, 25, 30, 33, 35, 40, 50, 60, 70];
+  var FORMATI = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"];
+
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- memoria sul telefono (può mancare: la pagina funziona lo stesso) ---------- */
+
+  var stato = { prodotti: [], idSpesa: "", oraPrimo: "", negozio: "", negozi: [], chiave: "", documento: "", dataScontrino: "", catalogo: {},
+    buste: 0, scatole: 0, prezzoBusta: 0.10, prezzoScatola: 0.75, prezzoSacchetto: 0.01, note: "", totaleScontrino: "",
+    posizioniNegozi: {} };
+  try {
+    var salvato = JSON.parse(localStorage.getItem(MEMORIA) || "null");
+    if (salvato && typeof salvato === "object") { for (var k in stato) if (salvato[k] !== undefined) stato[k] = salvato[k]; }
+  } catch (e) {}
+  function salva() { try { localStorage.setItem(MEMORIA, JSON.stringify(stato)); } catch (e) {} }
+
+  /* ---------- utilità ---------- */
+
+  function due(n) { return (n < 10 ? "0" : "") + n; }
+  function adesso() {
+    var d = new Date();
+    return d.getFullYear() + "-" + due(d.getMonth() + 1) + "-" + due(d.getDate()) + " " + due(d.getHours()) + ":" + due(d.getMinutes());
+  }
+  function nuovoId(prefisso) {
+    return prefisso + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+  /* "1,29" → 1.29 ; vuoto o storto → null */
+  function numero(s) {
+    s = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(",", ".");
+    if (s === "") return null;
+    var n = Number(s);
+    return isFinite(n) && n >= 0 ? n : null;
+  }
+  function euro(n) { return n == null ? "" : n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }); }
+  function testoNumero(n) { return n == null ? "" : n.toLocaleString("it-IT", { maximumFractionDigits: 3, useGrouping: false }); }
+  function dataIt(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; }
+  function codiceValido(c) {
+    if ([8, 12, 13, 14].indexOf(c.length) < 0) return false;
+    var s = 0;
+    for (var i = 0; i < c.length - 1; i++) s += (+c.charAt(c.length - 2 - i)) * (i % 2 === 0 ? 3 : 1);
+    return (10 - (s % 10)) % 10 === +c.charAt(c.length - 1);
+  }
+  function nota(id, testo, tipo) { var el = $(id); el.textContent = testo || ""; el.className = "nota" + (tipo ? " " + tipo : ""); }
+  function beep() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      var ctx = new Ctx(), o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "square"; o.frequency.value = 1180;
+      g.gain.setValueAtTime(0.09, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
+      o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.13);
+      setTimeout(function () { ctx.close(); }, 500);
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+  }
+
+  /* ---------- modulo del prodotto ---------- */
+
+  /* sconto: menu con le percentuali solite, ma si può scrivere qualsiasi valore (es. 45 o 12,5) */
+  PERCENTUALI.forEach(function (p) {
+    var o = document.createElement("option"); o.value = String(p); $("percentuali").appendChild(o);
+  });
+  function percentuale() { var n = numero($("sconto-perc").value); return n != null && n > 0 && n < 100 ? n : null; }
+  $("sconto-perc").oninput = function () {
+    prezzoToccato();
+    if (this.value.trim() && percentuale() == null) nota("nota-prodotto", "Lo sconto va da 1 a 99 (es. 30 o 12,5).", "allarme");
+    else nota("nota-prodotto", "Nessun campo è obbligatorio. Il prezzo è quello pagato, già scontato.");
+    ricalcola();
+  };
+  $("sconto-perc").onchange = function () { ricalcola(); };
+
+  var pezzi = 1;
+  var kgAMano = false;      /* se Carlo scrive lui il prezzo al kg/lt, il calcolo non lo tocca più */
+  var inModifica = "";      /* id del prodotto che si sta modificando */
+
+  function mostraPezzi() { $("pezzi").textContent = String(pezzi); $("meno").disabled = pezzi <= 1; }
+  $("meno").onclick = function () { if (pezzi > 1) { pezzi--; mostraPezzi(); } };
+  $("piu").onclick = function () { if (pezzi < 99) { pezzi++; mostraPezzi(); } };
+
+  $("scontato").onchange = function () {
+    $("sconto-perc").disabled = !this.checked;
+    if (!this.checked) $("sconto-perc").value = "";
+    /* sconto aggiunto su un prezzo proposto senza sconto: il prezzo resta quello pagato l'ultima volta,
+       il pieno si ricalcola da lì. Se il cartellino dice un altro prezzo, si riparte da «Prezzo cambiato» */
+    if (this.checked && proposto && !proposto.sconto && !proposto.toccato)
+      nota("nota-prodotto", euro(proposto.pagato) + " € è il prezzo pagato l'ultima volta: resta fermo e il pieno si calcola con lo sconto. " +
+        "Se oggi il cartellino dice un altro prezzo, tocca «Prezzo cambiato».", "allarme");
+    prezzoToccato();
+    ricalcola();
+  };
+
+  /* ---------- prezzo proposto dal catalogo (Carlo, 11/12/2026, caso Biraghi) ---------- */
+  /* proposto: pieno, pagato e sconto dell'ultima volta, scritti nei campi da precompila(). Finché Carlo non
+     tocca i prezzi il prodotto resta «col prezzo proposto»: nel riepilogo è fra i sospetti se il totale non
+     torna. storico: l'ultimo prezzo pagato, per l'avviso dei ±20% all'«Aggiungi» (resta anche dopo il reset) */
+  var proposto = null, storico = null;
+  function prezzoToccato() { if (proposto) proposto.toccato = true; }
+  $("btn-prezzo-cambiato").onclick = function () {
+    $("prezzo-conf").value = ""; $("prezzo-pieno").value = ""; $("prezzo-kg").value = ""; $("calcolato").textContent = "";
+    $("scontato").checked = false; $("sconto-perc").value = ""; $("sconto-perc").disabled = true;
+    fontePrezzo = "pagato"; kgAMano = false;
+    if (proposto) proposto.toccato = true;
+    this.hidden = true;
+    ricalcola();
+    nota("nota-prodotto", "Scrivi il prezzo del cartellino; se è in offerta spunta «Scontato» e scrivi la %: il pieno lo calcolo io.");
+    $("prezzo-conf").focus();
+  };
+
+  /* prezzo scontato e prezzo pieno della confezione (chiesto da Carlo il 26/11/2026): con lo sconto
+     spuntato il campo del prezzo diventa «Prezzo scontato» e sotto compare «Prezzo pieno». Carlo ne
+     scrive uno, l'altro si calcola con la percentuale: pieno = scontato / (1 − sconto),
+     scontato = pieno × (1 − sconto). fontePrezzo ricorda quale dei due ha scritto: un cambio di
+     percentuale ricalcola l'altro. Sul foglio va sempre il prezzo pagato (PREZZO_CONFEZIONE) */
+  var fontePrezzo = "pagato";
+  function tondo(n) { return Math.round(n * 100 + 1e-6) / 100; }
+  function aggiornaPrezzi() {
+    var spuntato = $("scontato").checked, perc = percentuale();
+    $("label-prezzo-conf").textContent = spuntato ? "Prezzo scontato" : "Prezzo confezione";
+    $("riga-prezzo-pieno").hidden = !spuntato;
+    $("calcolato-pieno").textContent = "";
+    if (!spuntato) {
+      /* senza sconto pagato e pieno coincidono: se Carlo aveva scritto il pieno, è quello il prezzo */
+      if (fontePrezzo === "pieno") $("prezzo-conf").value = $("prezzo-pieno").value;
+      return;
+    }
+    if (perc == null) return;   /* percentuale ancora da scrivere: niente calcolo */
+    if (fontePrezzo === "pieno") {
+      var pi = numero($("prezzo-pieno").value);
+      $("prezzo-conf").value = pi == null ? "" : euro(tondo(pi * (1 - perc / 100)));
+    } else {
+      var pa = numero($("prezzo-conf").value);
+      $("prezzo-pieno").value = pa == null ? "" : euro(tondo(pa / (1 - perc / 100)));
+      if (pa != null) $("calcolato-pieno").textContent = "calcolato";
+    }
+  }
+  $("prezzo-pieno").oninput = function () { fontePrezzo = "pieno"; prezzoToccato(); ricalcola(); };
+
+  /* prezzo al kg, al litro, a uovo o a rotolo: prezzo della confezione diviso il suo contenuto */
+  function nomePrezzoUnitario(u) {
+    return u === "ML" || u === "CL" || u === "LT" ? "Prezzo al litro" : u === "UOVA" ? "Prezzo a uovo" : u === "ROTOLI" ? "Prezzo a rotolo" : "Prezzo al kg";
+  }
+  /* prezzo al kg pieno (chiesto da Carlo il 24/11/2026): quello del campo è già scontato,
+     il pieno = scontato / (1 − sconto). Stesso calcolo del workflow, che lo scrive in PREZZO_KG_LT_PIENO */
+  function kgPieno(kg, scontato, perc) {
+    if (kg == null) return null;
+    if (!scontato) return kg;
+    return perc ? Math.round(kg / (1 - perc / 100) * 100 + 1e-6) / 100 : null;
+  }
+  function aggiornaPieno() {
+    var u = $("unita").value, scontato = $("scontato").checked, perc = percentuale();
+    var v = scontato && perc ? kgPieno(numero($("prezzo-kg").value), true, perc) : null;
+    $("label-kg").textContent = nomePrezzoUnitario(u) + (scontato ? " scontato" : "");
+    $("label-pieno").textContent = nomePrezzoUnitario(u) + " pieno";
+    $("prezzo-kg-pieno").value = euro(v);
+    $("riga-pieno").hidden = v == null;
+  }
+  /* confezione multipla (chiesto da Carlo il 24/11/2026): 6 bottiglie da 1,5 lt, 4 lattine da 33 cl.
+     "Confezione da" = quanti pezzi ha la confezione, "Quantità" = contenuto di UN pezzo. Sul telefono e sul
+     foglio la quantità resta il contenuto totale (6 × 1,5 = 9 lt), come prima, più PEZZI_PER_CONFEZIONE */
+  function perConf() {
+    var n = parseInt($("per-conf").value, 10);
+    return n >= 1 && n <= 99 ? n : 1;
+  }
+  $("per-conf").oninput = function () {
+    var v = this.value.replace(/\D/g, "").slice(0, 2);
+    if (v !== this.value) this.value = v;
+    ricalcola();
+  };
+  function aggiornaPezzo() {
+    var n = perConf(), p = numero($("prezzo-conf").value);
+    $("label-quantita").textContent = n > 1 ? "Quantità a pezzo" : "Quantità";
+    $("prezzo-pezzo").value = n > 1 && p != null ? euro(Math.round(p / n * 100 + 1e-6) / 100) : "";
+    $("riga-pezzo").hidden = !(n > 1 && p != null);
+  }
+  function ricalcola() {
+    /* un prezzo cambiato dopo l'avviso va ricontrollato: il pulsante torna normale */
+    if (avvisoPrezzi) { avvisoPrezzi = ""; $("btn-aggiungi").textContent = inModifica ? "Salva le modifiche" : "Aggiungi alla lista"; }
+    aggiornaPrezzi();
+    ricalcolaKg();
+    aggiornaPieno();
+    aggiornaPezzo();
+    aggiornaSacchetto();
+  }
+  /* contenuto in kg, litri, uova o rotoli: è il divisore del prezzo unitario (null con i pezzi) */
+  function baseDi(q, u) {
+    return q == null || q === 0 ? null : (u === "G" || u === "ML") ? q / 1000 : u === "CL" ? q / 100 : (u === "KG" || u === "LT" || u === "UOVA" || u === "ROTOLI") ? q : null;
+  }
+  function ricalcolaKg() {
+    var u = $("unita").value;
+    if (kgAMano) { $("calcolato").textContent = ""; return; }
+    var q = numero($("quantita").value), p = numero($("prezzo-conf").value);
+    if (q != null) q = q * perConf();
+    var base = baseDi(q, u);
+    if (base && p != null) {
+      $("prezzo-kg").value = euro(Math.round(p / base * 100) / 100);
+      $("calcolato").textContent = "calcolato";
+    } else {
+      $("prezzo-kg").value = "";
+      $("calcolato").textContent = "";
+    }
+  }
+  $("quantita").oninput = ricalcola;
+  $("prezzo-conf").oninput = function () { fontePrezzo = "pagato"; prezzoToccato(); ricalcola(); };
+  $("unita").onchange = ricalcola;
+  $("prezzo-kg").oninput = function () {
+    prezzoToccato();
+    kgAMano = this.value.trim() !== "";
+    $("calcolato").textContent = "";
+    if (!kgAMano) ricalcola(); else aggiornaPieno();
+  };
+
+  /* ---------- sacchetto dello sfuso (chiesto da Carlo il 26/11/2026) ---------- */
+  /* frutta e verdura sfuse: Esselunga addebita il sacchetto (0,01 € di partenza, correggibile: il prezzo
+     corretto resta per i prodotti dopo). Uno per pezzo. Il prezzo della confezione resta quello della
+     merce, così il prezzo al kg non cambia (1 kg a 10,00 € → 10,00 €/kg, addebito 10,01 €) */
+  function prezzoSacchetto() { var n = numero($("prezzo-sacchetto").value); return n == null ? stato.prezzoSacchetto : n; }
+  function aggiornaSacchetto() {
+    var sfuso = $("sfuso").checked, p = numero($("prezzo-conf").value);
+    $("riga-sacchetto").hidden = !sfuso;
+    $("addebito").textContent = sfuso && p != null ? "addebito " + euro(tondo(p + prezzoSacchetto())) + " €" : "";
+  }
+  $("sfuso").onchange = function () {
+    if (this.checked && numero($("prezzo-sacchetto").value) == null) $("prezzo-sacchetto").value = euro(stato.prezzoSacchetto);
+    aggiornaSacchetto();
+  };
+  $("prezzo-sacchetto").oninput = function () {
+    var n = numero(this.value);
+    if (n != null) { stato.prezzoSacchetto = n; salva(); }
+    aggiornaSacchetto();
+  };
+  $("prezzo-sacchetto").onchange = function () { if (numero(this.value) == null) this.value = euro(stato.prezzoSacchetto); aggiornaSacchetto(); };
+  $("prezzo-sacchetto").value = euro(stato.prezzoSacchetto);
+
+  /* ---------- busta del banco (chiesta da Carlo il 26/11/2026) ---------- */
+  /* al banco fresco più prodotti finiscono in una busta con un'etichetta sola, ma sullo scontrino sono
+     righe separate: la busta ha le sue voci (alimento, quantità, prezzo), ognuna conta un articolo e sul
+     foglio diventa una riga di RACCOLTE, legate da GRUPPO */
+  var vociBanco = [];
+  var UNITA_VOCE = [["G", "gr"], ["KG", "kg"], ["PZ", "pezzi"], ["ML", "ml"], ["LT", "lt"]];
+  function voceVuota() { return { alimento: "", quantita: "", unita: "G", prezzo: "" }; }
+  function kgVoce(v) {
+    var base = baseDi(numero(v.quantita), v.unita), p = numero(v.prezzo);
+    return base && p != null ? Math.round(p / base * 100) / 100 : null;
+  }
+  function vociPiene() {
+    return vociBanco.filter(function (v) { return v.alimento.trim() || numero(v.quantita) != null || numero(v.prezzo) != null; });
+  }
+  function aggiornaBusta() {
+    vociBanco.forEach(function (v, i) {
+      var k = kgVoce(v), el = $("voce-kg-" + i);
+      if (el) el.textContent = k == null ? "" : euro(k) + " €/" + (v.unita === "ML" || v.unita === "LT" ? "lt" : "kg");
+    });
+    var piene = vociPiene(), tot = 0, senza = 0;
+    piene.forEach(function (v) { var p = numero(v.prezzo); if (p == null) senza++; else tot += p; });
+    var box = $("totale-busta");
+    box.innerHTML = "<span>Totale busta</span>";
+    box.appendChild(document.createTextNode(euro(tondo(tot)) + " € · " + piene.length + (piene.length === 1 ? " voce" : " voci") +
+      (senza ? " (" + senza + " senza prezzo)" : "")));
+  }
+  function riga(html) { var d = document.createElement("div"); d.className = "riga"; d.innerHTML = html; return d; }
+  function disegnaVoci() {
+    var box = $("elenco-voci"); box.innerHTML = "";
+    vociBanco.forEach(function (v, i) {
+      var testa = riga('<span></span><button type="button">✕ Togli</button>');
+      testa.classList.add("voce-testa");
+      testa.firstChild.textContent = "Voce " + (i + 1);
+      testa.lastChild.setAttribute("aria-label", "togli la voce " + (i + 1));
+      testa.lastChild.id = "togli-voce-" + i;
+      testa.lastChild.onclick = function () {
+        fermaAscolto();
+        vociBanco.splice(i, 1);
+        if (!vociBanco.length) vociBanco.push(voceVuota());
+        disegnaVoci();
+      };
+      var ra = riga('<label>Alimento</label><input placeholder="Es. PROSCIUTTO COTTO" autocomplete="off" autocapitalize="characters">' +
+        '<button class="btn-mic" type="button" hidden>' + $("mic-marca").innerHTML + "</button>");
+      var ia = ra.querySelector("input"), ma = ra.querySelector("button");
+      ia.id = "voce-alimento-" + i; ra.firstChild.htmlFor = ia.id; ia.value = v.alimento;
+      ia.addEventListener("input", maiuscolo);
+      ia.addEventListener("input", function () { v.alimento = this.value; aggiornaBusta(); });
+      ma.id = "mic-voce-alimento-" + i; ma.hidden = !Riconoscitore; ma.setAttribute("aria-label", "detta l'alimento della voce " + (i + 1));
+      attaccaMic(ia.id, ma);   /* la riga non è ancora nella pagina: il pulsante lo passo io */
+      var rq = riga('<label>Quantità</label><input inputmode="decimal" placeholder="Es. 100" autocomplete="off"><select class="piccolo" aria-label="unità"></select>');
+      var iq = rq.querySelector("input"), su = rq.querySelector("select");
+      iq.id = "voce-quantita-" + i; rq.firstChild.htmlFor = iq.id; iq.value = v.quantita;
+      su.id = "voce-unita-" + i;
+      UNITA_VOCE.forEach(function (u) { var o = document.createElement("option"); o.value = u[0]; o.textContent = u[1]; su.appendChild(o); });
+      su.value = v.unita || "G";
+      iq.oninput = function () { v.quantita = this.value; aggiornaBusta(); };
+      su.onchange = function () { v.unita = this.value; aggiornaBusta(); };
+      var rp = riga('<label>Prezzo</label><span class="calcolato"></span><input inputmode="decimal" placeholder="0,00" autocomplete="off"><span class="eur">€</span>');
+      var ip = rp.querySelector("input");
+      ip.id = "voce-prezzo-" + i; rp.firstChild.htmlFor = ip.id; ip.value = v.prezzo;
+      rp.querySelector(".calcolato").id = "voce-kg-" + i;
+      ip.oninput = function () { v.prezzo = this.value; aggiornaBusta(); };
+      [testa, ra, rq, rp].forEach(function (r) { box.appendChild(r); });
+    });
+    aggiornaBusta();
+  }
+  function applicaBanco() {
+    var si = $("banco").checked;
+    $("gruppo-prodotto").classList.toggle("banco", si);
+    $("banco-voci").hidden = !si;
+  }
+  $("banco").onchange = function () {
+    fermaAscolto();
+    if (this.checked && !vociBanco.length) { vociBanco.push(voceVuota()); disegnaVoci(); }
+    applicaBanco();
+    if (this.checked) nota("nota-prodotto", "Una voce per ogni prodotto della busta: sullo scontrino sono righe separate.");
+    else nota("nota-prodotto", NOTA_BASE);
+  };
+  $("btn-voce").onclick = function () {
+    vociBanco.push(voceVuota()); disegnaVoci();
+    $("voce-alimento-" + (vociBanco.length - 1)).focus();
+  };
+
+  $("barcode").oninput = function () {
+    var v = this.value.replace(/\D/g, "");
+    if (v !== this.value) this.value = v;
+    if (v.length >= 8 && !codiceValido(v)) nota("nota-prodotto", "Questo codice non torna (l'ultima cifra è di controllo): ricontrolla le cifre. Se è scritto così, va bene lo stesso.", "allarme");
+    else nota("nota-prodotto", "Nessun campo è obbligatorio. Il prezzo è quello pagato, già scontato.");
+    precompila(v);
+  };
+
+  /* ---------- marca e alimento: sempre in MAIUSCOLO, scritti o dettati ---------- */
+
+  function maiuscolo() {
+    var v = this.value.toUpperCase();
+    if (v === this.value) return;
+    var a = this.selectionStart, b = this.selectionEnd;
+    this.value = v;
+    try { this.setSelectionRange(a, b); } catch (e) {}
+  }
+  $("marca").addEventListener("input", maiuscolo);
+  $("alimento").addEventListener("input", maiuscolo);
+  $("note-prodotto").addEventListener("input", maiuscolo);
+  $("note-spesa").addEventListener("input", maiuscolo);
+  $("note-spesa").oninput = function () { stato.note = this.value; salva(); };
+  $("note-spesa").value = stato.note || "";
+
+  /* microfono (chiesto da Carlo il 26/11/2026): pulsante accanto a marca e alimento. Quando la fotocamera
+     legge un codice che l'anagrafica non conosce si apre da solo: prima ascolta la marca, poi l'alimento.
+     Usa il riconoscimento vocale del browser (Chrome su Android, Safari su iPhone); dove manca, i pulsanti
+     non compaiono e si scrive a mano */
+  var Riconoscitore = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  var NOTA_BASE = "Nessun campo è obbligatorio. Il prezzo è quello pagato, già scontato.";
+  var NOMI_CAMPO = { marca: "la marca", alimento: "l'alimento", "note-prodotto": "la nota", "note-spesa": "la nota della spesa", negozio: "il negozio" };
+  var NOTA_NEGOZIO = "Resta lo stesso per tutta la spesa. Scegli dall'elenco i negozi già visti negli scontrini.";
+  function nomeCampo(c) { return NOMI_CAMPO[c] || (/^voce-alimento-/.test(c) ? "l'alimento della voce" : "il campo"); }
+  /* le note si aggiungono a quello che c'è già; quella della spesa ha gli avvisi in fondo al Riepilogo */
+  function aggiunge(c) { return /^note-/.test(c); }
+  function doveAvvisi(c) { return c === "note-spesa" ? "nota-invio" : c === "negozio" ? "nota-negozio" : "nota-prodotto"; }
+  function testoBase(c) { return c === "note-spesa" ? "" : c === "negozio" ? NOTA_NEGOZIO : NOTA_BASE; }
+  var rec = null;
+  if (Riconoscitore) ["mic-marca", "mic-alimento", "mic-note-prodotto", "mic-note-spesa", "mic-negozio"].forEach(function (b) { $(b).hidden = false; });
+  function pulisciDettato(t) { return String(t || "").replace(/[.,;:!?]+\s*$/, "").replace(/\s+/g, " ").trim().toUpperCase(); }
+  function fermaAscolto() {
+    if (!rec) return;
+    var r = rec; rec = null;
+    r.onresult = r.onerror = r.onend = null;
+    try { r.abort(); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll(".btn-mic.ascolta"), function (b) { b.classList.remove("ascolta"); });
+  }
+  /* ascolta una frase e la scrive nel campo; poi() parte solo se ha sentito qualcosa */
+  function ascolta(campo, poi) {
+    if (!Riconoscitore) return;
+    fermaAscolto();
+    var r;
+    try { r = new Riconoscitore(); } catch (e) { return; }
+    r.lang = "it-IT"; r.interimResults = false; r.continuous = false; r.maxAlternatives = 1;
+    var sentito = false, guasto = false, avvisi = doveAvvisi(campo);
+    r.onresult = function (ev) {
+      var ris = ev.results[ev.results.length - 1];
+      var t = pulisciDettato(ris && ris[0] && ris[0].transcript);
+      if (!t) return;
+      var el = $(campo); if (!el) return;
+      sentito = true;
+      el.value = aggiunge(campo) && el.value.trim() ? el.value.trim() + " " + t : t;
+      if (el.maxLength > 0) el.value = el.value.slice(0, el.maxLength);
+      el.dispatchEvent(new Event("input"));   /* chi ascolta il campo (nota della spesa, voce della busta) si aggiorna */
+      if (campo === "negozio") el.dispatchEvent(new Event("change"));   /* come scritto a mano: pulito e salvato */
+    };
+    r.onerror = function (ev) {
+      var e = (ev && ev.error) || "";
+      if (e === "aborted") return;
+      guasto = true;
+      nota(avvisi, e === "not-allowed" || e === "service-not-allowed"
+        ? "Il permesso del microfono è negato: riattivalo dalle impostazioni del sito, oppure scrivi a mano."
+        : e === "no-speech" ? "Non ho sentito niente: tocca il microfono accanto a " + nomeCampo(campo) + " per riprovare, o scrivi a mano."
+        : e === "network" ? "Il riconoscimento vocale ha bisogno della rete: scrivi a mano."
+        : "Il microfono non ha funzionato (" + e + "): scrivi a mano.", "allarme");
+    };
+    r.onend = function () {
+      if (rec !== r) return;
+      rec = null;
+      var b = $("mic-" + campo); if (b) b.classList.remove("ascolta");
+      if (sentito) { nota(avvisi, testoBase(campo)); if (poi) poi(); }
+      else if (!guasto) nota(avvisi, "Non ho sentito niente: tocca il microfono accanto a " + nomeCampo(campo) + " per riprovare, o scrivi a mano.", "allarme");
+    };
+    rec = r;
+    $("mic-" + campo).classList.add("ascolta");
+    nota(avvisi, "Ti ascolto: di' " + nomeCampo(campo) + ".", "ok");
+    try { r.start(); } catch (e) { fermaAscolto(); nota(avvisi, testoBase(campo)); }
+  }
+  /* il microfono delle note e delle voci non parte mai da solo: solo toccando il pulsante */
+  function attaccaMic(campo, pulsante) {
+    (pulsante || $("mic-" + campo)).onclick = function () {
+      if (rec && this.classList.contains("ascolta")) { fermaAscolto(); nota(doveAvvisi(campo), testoBase(campo)); }
+      else ascolta(campo, null);
+    };
+  }
+  ["marca", "alimento", "note-prodotto", "note-spesa", "negozio"].forEach(function (c) { attaccaMic(c); });
+  /* codice sconosciuto: detta la marca e poi l'alimento (solo i campi ancora vuoti), poi si va alla quantità */
+  function dettaIlNome() {
+    if ($("banco").checked) return false;   /* busta del banco: niente marca né alimento della scheda normale */
+    var primo = !$("marca").value ? "marca" : !$("alimento").value ? "alimento" : "";
+    if (!Riconoscitore || !primo) return false;
+    var allaQuantita = function () { $("quantita").focus(); };
+    ascolta(primo, function () {
+      if (primo === "marca" && !$("alimento").value) ascolta("alimento", allaQuantita); else allaQuantita();
+    });
+    return true;
+  }
+
+  /* ---------- codice già visto: formato e prezzo pieno dell'ultima volta (dal catalogo sul telefono) ---------- */
+
+  var precompilato = "";
+  var base = null;   /* marca, alimento e formato proposti dal catalogo: se li cambi, vanno in anagrafica */
+  /* in anagrafica solo se c'è un barcode, almeno marca o alimento, e qualcosa è diverso da quanto proposto */
+  function daMettereInAnagrafica(p, prima) {
+    if (p.banco || !p.barcode || (!p.marca && !p.alimento)) return false;   /* l'etichetta del banco non è un prodotto */
+    if (!prima) return true;
+    return p.marca !== (prima.marca || "") || p.alimento !== (prima.alimento || "") ||
+      (p.quantita != null && (p.quantita !== prima.quantita || p.unita !== (prima.unita || "")));
+  }
+  function precompila(cod) {
+    /* barcode cambiato: il prezzo dell'ultima volta era di un altro prodotto */
+    if (cod !== precompilato && !inModifica) { storico = null; proposto = null; precompilato = ""; $("btn-prezzo-cambiato").hidden = true; }
+    var c = stato.catalogo && stato.catalogo[cod];
+    if (!c || inModifica || cod === precompilato || $("banco").checked) return;
+    precompilato = cod;
+    base = { marca: c.marca || "", alimento: c.alimento || "", quantita: c.quantita, unita: c.unita || "" };
+    /* riempio solo i campi ancora vuoti: quello che hai già scritto non lo tocco */
+    if ($("marca").value === "" && c.marca) $("marca").value = c.marca;
+    if ($("alimento").value === "" && c.alimento) $("alimento").value = c.alimento;
+    if ($("quantita").value === "" && c.quantita != null && c.unita) {
+      /* confezione multipla: il catalogo ha il totale (9 lt) e i pezzi (6) → 6 × 1,5 lt */
+      var n = c.perConfezione > 1 ? c.perConfezione : 1;
+      if ($("per-conf").value === "" && n > 1) $("per-conf").value = String(n); else n = perConf();
+      $("quantita").value = testoNumero(Math.round(c.quantita / n * 1000) / 1000); $("unita").value = c.unita;
+    }
+    /* dall'11/12/2026 (caso Biraghi) il catalogo propone pieno, pagato e sconto dell'ultima volta, tutti in vista:
+       il campo del prezzo ha il PAGATO (la regola di sempre: prezzo scritto = prezzo pagato), con lo sconto
+       spuntato sotto compare il pieno. Se non tornano, «Prezzo cambiato» svuota e si riparte dal cartellino */
+    var pagato = c.pagato != null ? c.pagato : c.prezzo != null && c.sconto ? tondo(c.prezzo * (1 - c.sconto / 100)) : c.prezzo;
+    var kgPagato = c.prezzoKg != null && c.sconto ? tondo(c.prezzoKg * (1 - c.sconto / 100)) : c.prezzoKg;
+    storico = pagato != null || kgPagato != null ? { pagato: pagato, kg: kgPagato, quantita: c.quantita } : null;
+    if ($("prezzo-conf").value === "" && pagato != null) {
+      $("prezzo-conf").value = euro(pagato); fontePrezzo = "pagato";
+      if (c.sconto) {
+        $("scontato").checked = true; $("sconto-perc").disabled = false; $("sconto-perc").value = testoNumero(c.sconto);
+      }
+      proposto = { pieno: c.prezzo, pagato: pagato, sconto: c.sconto || null, toccato: false };
+      $("btn-prezzo-cambiato").hidden = false;
+    }
+    if ($("prezzo-kg").value === "" || !kgAMano) {
+      kgAMano = false; ricalcola();
+      if ($("prezzo-kg").value === "" && kgPagato != null) { $("prezzo-kg").value = euro(kgPagato); kgAMano = true; }
+      aggiornaPieno();
+    }
+    aggiornaPezzo();
+    var quando = dataIt(c.data), dove = c.negozio ? " a " + c.negozio : "";
+    var prezzi = !proposto ? "" : proposto.sconto
+      ? " Ultima volta: pieno " + euro(proposto.pieno) + " €, pagato " + euro(proposto.pagato) + " €, sconto " + testoNumero(proposto.sconto) + "%."
+      : " Ultima volta: pagato " + euro(proposto.pagato) + " €, senza sconto." + (c.scontoIgnoto ? " (Era scontato, senza percentuale.)" : "");
+    nota("nota-prodotto", "Già visto" + (quando ? " il " + quando : "") + dove + "." + prezzi + " Se il prezzo è cambiato tocca «Prezzo cambiato».", "ok");
+  }
+  /* dopo ogni aggiunta il catalogo del telefono si aggiorna: vale subito, anche senza rete */
+  function aggiornaCatalogo(p) {
+    if (!p.barcode || p.banco) return;
+    var s = p.scontato && p.scontoPerc ? p.scontoPerc / 100 : 0;
+    var pieno = function (v) { return v == null ? null : s ? Math.round(v / (1 - s) * 100 + 1e-6) / 100 : v; };
+    stato.catalogo = stato.catalogo || {};
+    stato.catalogo[p.barcode] = {
+      data: (p.dataOra || adesso()).slice(0, 10), negozio: stato.negozio, quantita: p.quantita, unita: p.unita,
+      perConfezione: p.perConfezione || 1,
+      marca: p.marca || "", alimento: p.alimento || "",
+      prezzo: pieno(p.prezzoConfezione), pagato: p.prezzoConfezione, prezzoKg: pieno(p.prezzoKgLt),
+      sconto: s ? p.scontoPerc : null, scontoIgnoto: !!p.scontato && !s
+    };
+  }
+
+  function svuotaModulo() {
+    $("barcode").value = ""; $("quantita").value = ""; $("unita").value = "G"; $("per-conf").value = "";
+    $("marca").value = ""; $("alimento").value = ""; base = null;
+    $("prezzo-conf").value = ""; $("prezzo-kg").value = ""; $("calcolato").textContent = "";
+    $("prezzo-pieno").value = ""; fontePrezzo = "pagato";
+    $("scontato").checked = false; $("sconto-perc").value = ""; $("sconto-perc").disabled = true;
+    $("scadenza").value = "";
+    $("sfuso").checked = false; $("prezzo-sacchetto").value = euro(stato.prezzoSacchetto);
+    $("note-prodotto").value = "";
+    $("banco").checked = false; vociBanco = []; disegnaVoci(); applicaBanco();
+    fermaAscolto();
+    pezzi = 1; kgAMano = false; inModifica = ""; precompilato = "";
+    proposto = null; storico = null; avvisoPrezzi = ""; $("btn-prezzo-cambiato").hidden = true;
+    mostraPezzi(); ricalcola();
+    $("btn-aggiungi").textContent = "Aggiungi alla lista";
+    $("btn-annulla").hidden = true;
+    $("label-prodotto").textContent = "Prodotto";
+    nota("nota-prodotto", "Nessun campo è obbligatorio. Il prezzo è quello pagato, già scontato.");
+  }
+
+  function leggiModulo() {
+    var nota_ = $("note-prodotto").value.replace(/\s+/g, " ").trim().toUpperCase();
+    if ($("banco").checked) {
+      /* busta del banco: solo barcode dell'etichetta, nota e voci; il resto della scheda non vale */
+      return {
+        banco: true, perConfezione: 1, barcode: $("barcode").value.replace(/\D/g, ""), marca: "", alimento: "", pezzi: 1,
+        quantita: null, unita: "", prezzoConfezione: null, prezzoPieno: null, fontePrezzo: "pagato", prezzoKgLt: null,
+        prezzoAMano: false, scontato: false, scontoPerc: null, scadenza: "", sfuso: false, sacchetto: null, note: nota_,
+        voci: vociPiene().map(function (v) {
+          var q = numero(v.quantita);
+          return { alimento: v.alimento.replace(/\s+/g, " ").trim().toUpperCase(), quantita: q, unita: q == null ? "" : v.unita,
+            prezzo: numero(v.prezzo), prezzoKg: kgVoce(v) };
+        })
+      };
+    }
+    var n = perConf(), q = numero($("quantita").value);
+    if (q != null) q = Math.round(q * n * 1000) / 1000;   /* contenuto totale della confezione */
+    return {
+      sfuso: $("sfuso").checked,
+      sacchetto: $("sfuso").checked ? prezzoSacchetto() : null,
+      note: nota_,
+      perConfezione: n,
+      barcode: $("barcode").value.replace(/\D/g, ""),
+      marca: $("marca").value.replace(/\s+/g, " ").trim().toUpperCase(),
+      alimento: $("alimento").value.replace(/\s+/g, " ").trim().toUpperCase(),
+      pezzi: pezzi,
+      quantita: q,
+      unita: q == null ? "" : $("unita").value,
+      prezzoConfezione: numero($("prezzo-conf").value),
+      /* solo sul telefono, per il riepilogo e la modifica: sul foglio va il pagato */
+      prezzoPieno: $("scontato").checked && percentuale() ? numero($("prezzo-pieno").value) : null,
+      fontePrezzo: fontePrezzo,
+      prezzoKgLt: numero($("prezzo-kg").value),
+      prezzoAMano: kgAMano,
+      scontato: $("scontato").checked,
+      scontoPerc: $("scontato").checked ? percentuale() : null,
+      scadenza: $("scadenza").value || "",
+      /* solo sul telefono: prezzo proposto dall'app e mai toccato (sospetto se il totale non torna) */
+      prezzoProposto: !!(proposto && !proposto.toccato)
+    };
+  }
+
+  /* ---------- controlli dei prezzi all'«Aggiungi» (Carlo, 11/12/2026) ---------- */
+  /* 1) i conti: pieno × (1 − sconto) = pagato, al centesimo; pagato non sopra il pieno.
+     2) lo storico: il pagato di oggi non si allontana di oltre il 20% dall'ultimo pagato. Stesso formato
+        dell'ultima volta → prezzo della confezione; formato diverso (pesati a peso variabile) → prezzo al kg.
+     Se qualcosa non torna l'avviso resta e il pulsante diventa «Aggiungi lo stesso»: un secondo tocco
+     senza cambiare i prezzi aggiunge comunque. Se torna tutto, nessun messaggio */
+  var SOGLIA_STORICO = 0.20;
+  var avvisoPrezzi = "";
+  function firmaPrezzi(p) { return [p.barcode, p.prezzoConfezione, p.prezzoPieno, p.scontoPerc, p.prezzoKgLt, p.pezzi].join("|"); }
+  function controllaPrezzi(p) {
+    var problemi = [];
+    if (p.scontato && p.scontoPerc && p.prezzoConfezione != null && p.prezzoPieno != null) {
+      var atteso = tondo(p.prezzoPieno * (1 - p.scontoPerc / 100));
+      if (p.prezzoConfezione > p.prezzoPieno + 0.005)
+        problemi.push("il prezzo scontato (" + euro(p.prezzoConfezione) + " €) è più alto del pieno (" + euro(p.prezzoPieno) + " €)");
+      else if (Math.abs(atteso - p.prezzoConfezione) > 0.011)
+        problemi.push("i conti non tornano: " + euro(p.prezzoPieno) + " € meno il " + testoNumero(p.scontoPerc) + "% fa " + euro(atteso) +
+          " €, non " + euro(p.prezzoConfezione) + " €");
+    }
+    if (storico) {
+      var oggi_ = null, prima = null, cosa = "";
+      var stessoFormato = storico.quantita == null || p.quantita == null || storico.quantita === p.quantita;
+      if (stessoFormato && storico.pagato != null && p.prezzoConfezione != null) { oggi_ = p.prezzoConfezione; prima = storico.pagato; }
+      else if (storico.kg != null && p.prezzoKgLt != null) { oggi_ = p.prezzoKgLt; prima = storico.kg; cosa = " " + nomePrezzoUnitario(p.unita).replace("Prezzo ", ""); }
+      if (prima && oggi_ != null && Math.abs(oggi_ - prima) / prima > SOGLIA_STORICO) {
+        var d = Math.round((oggi_ - prima) / prima * 100);
+        problemi.push("l'ultima volta l'hai pagato " + euro(prima) + " €" + cosa + ", oggi " + euro(oggi_) + " €" + cosa +
+          " (" + (d > 0 ? "+" : "−") + Math.abs(d) + "%)");
+      }
+    }
+    return problemi;
+  }
+
+  function riempiModulo(p) {
+    $("barcode").value = p.barcode || "";
+    $("marca").value = p.marca || ""; $("alimento").value = p.alimento || "";
+    pezzi = p.pezzi || 1; mostraPezzi();
+    var n = p.perConfezione > 1 ? p.perConfezione : 1;
+    $("per-conf").value = n > 1 ? String(n) : "";
+    $("quantita").value = p.quantita == null ? "" : testoNumero(Math.round(p.quantita / n * 1000) / 1000);
+    $("unita").value = p.unita || "G";
+    $("prezzo-conf").value = euro(p.prezzoConfezione);
+    $("prezzo-pieno").value = euro(p.prezzoPieno);
+    fontePrezzo = p.fontePrezzo === "pieno" && p.prezzoPieno != null ? "pieno" : "pagato";
+    $("scontato").checked = !!p.scontato;
+    $("sconto-perc").disabled = !p.scontato;
+    $("sconto-perc").value = p.scontoPerc ? testoNumero(p.scontoPerc) : "";
+    $("scadenza").value = p.scadenza || "";
+    kgAMano = !!p.prezzoAMano;
+    if (kgAMano) { $("prezzo-kg").value = euro(p.prezzoKgLt); $("calcolato").textContent = ""; }
+    $("sfuso").checked = !!p.sfuso;
+    $("prezzo-sacchetto").value = euro(p.sfuso && p.sacchetto != null ? p.sacchetto : stato.prezzoSacchetto);
+    $("note-prodotto").value = p.note || "";
+    $("banco").checked = !!p.banco;
+    vociBanco = (p.voci || []).map(function (v) {
+      return { alimento: v.alimento || "", quantita: v.quantita == null ? "" : testoNumero(v.quantita), unita: v.unita || "G", prezzo: euro(v.prezzo) };
+    });
+    if (p.banco && !vociBanco.length) vociBanco.push(voceVuota());
+    disegnaVoci(); applicaBanco();
+    ricalcola();
+  }
+
+  $("btn-aggiungi").onclick = function () {
+    var p = leggiModulo();
+    if (p.banco && !p.voci.length) { nota("nota-prodotto", "Scrivi almeno una voce della busta prima di aggiungere.", "allarme"); return; }
+    var qualcosa = p.banco || p.barcode || p.marca || p.alimento || p.quantita != null || p.prezzoConfezione != null || p.prezzoKgLt != null || p.scontato || p.scadenza || p.sfuso || p.note;
+    if (!qualcosa) { nota("nota-prodotto", "Compila almeno un campo prima di aggiungere.", "allarme"); return; }
+    if (!p.banco) {
+      var problemi = controllaPrezzi(p), firma = firmaPrezzi(p);
+      if (problemi.length && avvisoPrezzi !== firma) {
+        avvisoPrezzi = firma;
+        nota("nota-prodotto", "Controlla il prezzo: " + problemi.join("; ") + ". Correggi, oppure tocca «Aggiungi lo stesso».", "allarme");
+        this.textContent = "Aggiungi lo stesso";
+        return;
+      }
+    }
+    avvisoPrezzi = "";
+    spegni();
+    if (inModifica) {
+      stato.prodotti.forEach(function (x) {
+        if (x.id === inModifica) {
+          /* già da mettere in anagrafica resta tale; altrimenti lo diventa se hai cambiato marca, alimento o formato */
+          var flag = x.aggiornaAnagrafica || daMettereInAnagrafica(p, x);
+          /* resta «col prezzo proposto» solo se in modifica i prezzi non sono cambiati */
+          p.prezzoProposto = !!x.prezzoProposto && x.prezzoConfezione === p.prezzoConfezione && x.scontoPerc === p.scontoPerc;
+          for (var k in p) x[k] = p[k];
+          x.aggiornaAnagrafica = flag;
+          aggiornaCatalogo(x);
+        }
+      });
+      salva();
+      svuotaModulo();
+      mostraVista("riepilogo");
+      return;
+    }
+    p.aggiornaAnagrafica = daMettereInAnagrafica(p, base);
+    p.id = nuovoId("P");
+    p.dataOra = adesso();
+    if (!stato.idSpesa) { stato.idSpesa = nuovoId("S"); stato.oraPrimo = p.dataOra; }
+    stato.prodotti.push(p);
+    aggiornaCatalogo(p);
+    salva();
+    svuotaModulo();
+    aggiornaConteggio();
+    nota("nota-prodotto", "Aggiunto. Passa al prodotto successivo.", "ok");
+    proponiFotocamera();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  $("btn-annulla").onclick = function () { svuotaModulo(); mostraVista("riepilogo"); };
+
+  /* ---------- negozio ---------- */
+
+  $("negozio").value = stato.negozio || "";
+  $("negozio").oninput = function () { stato.negozio = this.value.toUpperCase(); salva(); };
+  $("negozio").onchange = function () {
+    this.value = this.value.toUpperCase().replace(/\s+/g, " ").trim(); stato.negozio = this.value;
+    /* scritto o dettato subito dopo una ricerca 📍: la posizione resta legata a questo nome */
+    if (this.value && ultimaPosizione && Date.now() - ultimaPosizione.t < 15 * 60000) ricordaPosizione(this.value, ultimaPosizione);
+    salva();
+  };
+  function mostraNegozi() {
+    var dl = $("negozi"); dl.innerHTML = "";
+    stato.negozi.forEach(function (n) { var o = document.createElement("option"); o.value = n; dl.appendChild(o); });
+  }
+  mostraNegozi();
+
+  /* ---------- negozio dalla posizione: 📍 «Dove sono?» (Carlo, 11/12/2026) ---------- */
+  /* 1) negozi già scelti: le coordinate stanno sul telefono (stato.posizioniNegozi), entro 150 m si
+        propongono senza rete; 2) altrimenti OpenStreetMap (Overpass) elenca i negozi entro 200 m, scritti come
+        la riconciliazione: "ESSELUNGA SOLARO - VIA VARESE 59". All'apertura parte da sola solo su una spesa
+        nuova (lista vuota): il negozio della spesa prima resta nel campo, quindi propone solo se trova un
+        negozio diverso; lontano dai negozi tace. Le coordinate escono dal telefono solo verso OpenStreetMap
+        e solo se nessun negozio già noto è vicino */
+  var OVERPASS = "https://overpass-api.de/api/interpreter";
+  var RAGGIO_NOTI = 150, RAGGIO_OSM = 200;
+  var ultimaPosizione = null;
+  function distanza(a, b) {
+    var r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+  function ricordaPosizione(nome, pos) {
+    stato.posizioniNegozi = stato.posizioniNegozi || {};
+    stato.posizioniNegozi[nome] = { lat: Math.round(pos.lat * 1e5) / 1e5, lon: Math.round(pos.lon * 1e5) / 1e5 };
+    salva();
+  }
+  function negoziNoti(pos) {
+    var mappa = stato.posizioniNegozi || {};
+    return Object.keys(mappa).map(function (n) { return { nome: n, m: distanza(pos, mappa[n]) }; })
+      .filter(function (x) { return x.m <= RAGGIO_NOTI; })
+      .sort(function (a, b) { return a.m - b.m; });
+  }
+  function pulito(s) { return String(s || "").replace(/\s+/g, " ").trim().toUpperCase(); }
+  /* nome come lo scrive la riconciliazione; se fra i negozi degli scontrini c'è uno che inizia uguale, vince quello */
+  function nomeNegozio(t) {
+    var insegna = pulito(t.name || t.brand), citta = pulito(t["addr:city"]);
+    if (!insegna) return "";
+    var testa = insegna + (citta && insegna.indexOf(citta) < 0 ? " " + citta : "");
+    var via = pulito(t["addr:street"]), num = pulito(t["addr:housenumber"]);
+    var gia = (stato.negozi || []).filter(function (n) { return n === testa || n.indexOf(testa + " - ") === 0; });
+    if (gia.length === 1) return gia[0];
+    return testa + (via ? " - " + via + (num ? " " + num : "") : "");
+  }
+  function negoziOsm(pos) {
+    var q = "[out:json][timeout:10];nwr(around:" + RAGGIO_OSM + "," + pos.lat + "," + pos.lon + ")" +
+      '["shop"~"^(supermarket|convenience|chemist|greengrocer)$"];out center tags 20;';
+    return fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) })
+      .then(function (r) { if (!r.ok) throw new Error("risposta " + r.status); return r.json(); })
+      .then(function (d) {
+        var visti = {};
+        return (d.elements || []).map(function (e) {
+          var c = e.center || e, nome = nomeNegozio(e.tags || {});
+          return { nome: nome, m: c.lat != null ? distanza(pos, { lat: c.lat, lon: c.lon }) : RAGGIO_OSM };
+        }).filter(function (x) { if (!x.nome || visti[x.nome]) return false; visti[x.nome] = true; return true; })
+          .sort(function (a, b) { return a.m - b.m; });
+      });
+  }
+  function chiudiProposta() { var b = $("proposta-negozio"); b.hidden = true; b.innerHTML = ""; }
+  function scegliNegozio(nome, pos) {
+    $("negozio").value = nome; stato.negozio = nome;
+    if (pos) ricordaPosizione(nome, pos);
+    salva(); chiudiProposta();
+    nota("nota-negozio", "Negozio: " + nome + ".", "ok");
+  }
+  function bottone(testo, classe, azione) {
+    var b = document.createElement("button"); b.type = "button"; b.className = classe || ""; b.textContent = testo; b.onclick = azione; return b;
+  }
+  function elencoVicini(lista, pos) {
+    var box = $("proposta-negozio"); box.innerHTML = ""; box.hidden = false;
+    var t = document.createElement("b"); t.textContent = lista.length ? "Negozi qui vicino" : "Nessun negozio trovato qui vicino"; box.appendChild(t);
+    var v = document.createElement("div"); v.className = "vicini";
+    lista.forEach(function (x) { v.appendChild(bottone(x.nome + " · " + Math.round(x.m) + " m", "", function () { scegliNegozio(x.nome, pos); })); });
+    v.appendChild(bottone("Non c'è: lo scrivo o lo detto", "", function () { chiudiProposta(); $("negozio").focus(); }));
+    box.appendChild(v);
+  }
+  function proponiNegozio(lista, pos) {
+    var box = $("proposta-negozio"); box.innerHTML = ""; box.hidden = false;
+    var t = document.createElement("b"); t.textContent = "Sei da " + lista[0].nome + "?"; box.appendChild(t);
+    var f = document.createElement("div"); f.className = "fila";
+    f.appendChild(bottone("Sì", "primary", function () { scegliNegozio(lista[0].nome, pos); }));
+    f.appendChild(bottone("Altro", "ghost", function () {
+      /* gli altri vicini: se la proposta veniva dai negozi noti, chiedo anche a OpenStreetMap */
+      if (lista.osm) elencoVicini(lista.slice(1), pos);
+      else negoziOsm(pos).then(function (l) { elencoVicini(l.filter(function (x) { return x.nome !== lista[0].nome; }), pos); })
+        .catch(function () { elencoVicini([], pos); });
+    }));
+    box.appendChild(f);
+  }
+  function doveSono(automatica) {
+    if (!navigator.geolocation) { if (!automatica) nota("nota-negozio", "Questo telefono non mi dà la posizione: scrivi o detta il negozio.", "allarme"); return; }
+    if (!automatica) nota("nota-negozio", "Cerco dove sei…");
+    navigator.geolocation.getCurrentPosition(function (g) {
+      var pos = { lat: g.coords.latitude, lon: g.coords.longitude, t: Date.now() };
+      ultimaPosizione = pos;
+      if (automatica && stato.prodotti.length) return;   /* nel frattempo hai già iniziato la spesa */
+      var noti = negoziNoti(pos);
+      if (noti.length) {
+        if (automatica && noti[0].nome === stato.negozio) return;   /* sei già dove dice il campo */
+        nota("nota-negozio", NOTA_NEGOZIO); proponiNegozio(noti, pos); return;
+      }
+      negoziOsm(pos).then(function (l) {
+        if (automatica && (stato.prodotti.length || (l.length && l[0].nome === stato.negozio))) return;
+        nota("nota-negozio", NOTA_NEGOZIO);
+        if (!l.length) { if (!automatica) elencoVicini([], pos); return; }
+        l.osm = true;
+        if (automatica) proponiNegozio(l, pos); else elencoVicini(l, pos);
+      }).catch(function () {
+        if (!automatica) nota("nota-negozio", "Non riesco a chiedere a OpenStreetMap (manca la rete?): scrivi o detta il negozio.", "allarme");
+      });
+    }, function (e) {
+      if (automatica) return;
+      nota("nota-negozio", e && e.code === 1
+        ? "Il permesso della posizione è negato: riattivalo dalle impostazioni del sito, oppure scrivi o detta il negozio."
+        : "Non riesco a sapere dove sei: scrivi o detta il negozio.", "allarme");
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+  $("btn-dove").onclick = function () { chiudiProposta(); doveSono(false); };
+
+  /* ---------- scontrino: numero del documento Esselunga, 4 cifre - 4 cifre ---------- */
+
+  var DOCUMENTO_OK = /^\d{4}-\d{4}$/;
+  function oggi() { var d = new Date(); return d.getFullYear() + "-" + due(d.getMonth() + 1) + "-" + due(d.getDate()); }
+  function controllaDocumento() {
+    var v = stato.documento;
+    if (v && !DOCUMENTO_OK.test(v)) nota("nota-scontrino", "Il numero ha 8 cifre: 4, trattino, 4 (es. 0026-0056).", "allarme");
+    else nota("nota-scontrino", "Solo se hai già pagato: in fondo allo scontrino, «DOCUMENTO N. 0026-0056».");
+    return !v || DOCUMENTO_OK.test(v);
+  }
+  function mostraScontrino() { $("documento").value = stato.documento || ""; $("data-scontrino").value = stato.dataScontrino || ""; }
+  $("documento").oninput = function () {
+    /* solo cifre, il trattino lo metto io dopo la quarta */
+    var c = this.value.replace(/\D/g, "").slice(0, 8);
+    this.value = c.length > 4 ? c.slice(0, 4) + "-" + c.slice(4) : c;
+    stato.documento = this.value;
+    if (DOCUMENTO_OK.test(this.value) && !stato.dataScontrino) { stato.dataScontrino = oggi(); $("data-scontrino").value = stato.dataScontrino; }
+    salva();
+    if (DOCUMENTO_OK.test(this.value) || !this.value) controllaDocumento();
+  };
+  $("documento").onchange = controllaDocumento;
+  $("data-scontrino").onchange = $("data-scontrino").oninput = function () { stato.dataScontrino = this.value; salva(); };
+  mostraScontrino();
+
+  /* ---------- fotocamera (stesso motore dello Scanner Dispensa) ---------- */
+
+  var camera = $("camera"), msg = $("camera-msg");
+  var stream = null, reader = null, acceso = false, avvio = false;
+
+  function lettoreDelBrowser() {
+    if (!("BarcodeDetector" in window)) return null;
+    try { return new window.BarcodeDetector({ formats: FORMATI }); } catch (e) { return null; }
+  }
+  function fermaFlusso() {
+    if (reader) { try { reader.reset(); } catch (e) {} reader = null; }
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  }
+  function spegni() {
+    acceso = false; avvio = false; fermaFlusso();
+    camera.className = "camera";
+    $("btn-camera").textContent = "Fotocamera";
+  }
+  /* fotocamera accesa di default (chiesto da Carlo il 24/11/2026): si accende da sola all'apertura e a ogni
+     nuovo prodotto; la spegne Carlo col pulsante solo se vuole scrivere il codice a mano. Non si riaccende
+     da sola dopo un errore (permesso negato, niente fotocamera): lì serve il pulsante */
+  var bloccata = false;
+  function proponiFotocamera() {
+    if (vista === "inserimento" && !inModifica && !bloccata && !document.hidden && !$("barcode").value) accendi();
+  }
+  function errore(e) {
+    bloccata = true;
+    spegni();
+    var nome = (e && e.name) ? e.name : "nessun errore";
+    var causa = nome === "NotAllowedError"
+      ? "Il permesso della fotocamera è stato negato: tocca di nuovo il pulsante, oppure riattivalo dalle impostazioni del sito."
+      : "Questo dispositivo non mi lascia usare la fotocamera: scrivi il codice a mano.";
+    msg.innerHTML = "<b>Fotocamera non disponibile</b>" + causa + '<span class="tecnico"></span>';
+    msg.querySelector(".tecnico").textContent = nome + ": " + ((e && e.message) || "getUserMedia non esiste su questo browser");
+    camera.className = "camera msg";
+  }
+  /* un codice letto: va nel campo, la fotocamera si spegne (un prodotto alla volta) */
+  function letto(cod) {
+    cod = String(cod || "").replace(/\D/g, "");
+    if (cod.length < 8) return;
+    if ((cod.length === 12 || cod.length === 13) && !codiceValido(cod)) return;   /* lettura storta */
+    $("barcode").value = cod;
+    $("barcode").oninput.call($("barcode"));
+    beep();
+    spegni();
+    /* marca o alimento mancano (codice non in anagrafica): si apre il microfono, dopo il bip */
+    if ($("banco").checked) { $("voce-alimento-0") && $("voce-alimento-0").focus(); }
+    else if (Riconoscitore && (!$("marca").value || !$("alimento").value)) {
+      setTimeout(function () { if (vista === "inserimento" && $("barcode").value === cod) dettaIlNome(); }, 350);
+    } else $("quantita").focus();
+  }
+  function accendi() {
+    var video = $("video");
+    if (avvio) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { errore(null); return; }
+    avvio = true;
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    }).then(function (s) {
+      stream = s; video.srcObject = s; return video.play();
+    }).then(function () {
+      avvio = false; acceso = true;
+      camera.className = "camera on";
+      $("btn-camera").textContent = "Spegni";
+      var traccia = stream.getVideoTracks()[0];
+      try {
+        var cap = traccia.getCapabilities ? traccia.getCapabilities() : {};
+        if (cap.focusMode && cap.focusMode.indexOf("continuous") >= 0) traccia.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+      } catch (e) {}
+      var det = lettoreDelBrowser();
+      if (det) {
+        var giro = function () {
+          if (!acceso) return;
+          det.detect(video).then(function (out) { if (out && out.length) letto(out[0].rawValue); })
+            .catch(function () {}).then(function () { if (acceso) setTimeout(giro, 250); });
+        };
+        giro();
+      } else if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
+        var hints = new Map();
+        try {
+          var F = window.ZXing.BarcodeFormat, H = window.ZXing.DecodeHintType;
+          hints.set(H.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]);
+          hints.set(H.TRY_HARDER, true);
+        } catch (e) {}
+        reader = new window.ZXing.BrowserMultiFormatReader(hints, 200);
+        var risposta = function (res) { if (res) letto(res.getText()); };
+        try { reader.decodeFromStream(stream, video, risposta); } catch (e) { reader.decodeFromVideoElement(video, risposta); }
+      } else {
+        errore({ name: "Libreria", message: "la libreria che legge i codici non si è caricata: controlla la connessione" });
+      }
+    }).catch(errore);
+  }
+  $("btn-camera").onclick = function () { if (acceso || avvio) spegni(); else { bloccata = false; accendi(); } };
+  /* app in secondo piano: si spegne; al ritorno si riaccende se il prodotto non ha ancora il codice */
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { fermaAscolto(); if (acceso || avvio) { spegni(); spentaDalSistema = true; } }
+    else if (spentaDalSistema) { spentaDalSistema = false; proponiFotocamera(); }
+  });
+  var spentaDalSistema = false;
+
+  /* ---------- conteggio e viste ---------- */
+
+  /* gli articoli contano anche buste e scatole: sullo scontrino lo shopper è una riga di ART N */
+  /* la busta del banco conta una riga di scontrino per voce; il sacchetto dello sfuso non è un articolo */
+  function articoliDi(p) { return p.banco ? (p.voci || []).length : (p.pezzi || 1); }
+  function totaleArticoli() { return stato.prodotti.reduce(function (t, p) { return t + articoliDi(p); }, 0) + stato.buste + stato.scatole; }
+  /* sacchetti dello sfuso: uno per pezzo, già dentro l'addebito del prodotto */
+  function sacchettiSpesa() {
+    var n = 0, euroTot = 0;
+    stato.prodotti.forEach(function (p) { if (p.sfuso && !p.banco) { n += p.pezzi || 1; euroTot += (p.sacchetto || 0) * (p.pezzi || 1); } });
+    return { n: n, euro: tondo(euroTot) };
+  }
+
+  /* ---------- buste e scatole di cartone (chiesto da Carlo il 26/11/2026) ---------- */
+  /* nel riepilogo: quante, col prezzo a busta / a scatola (0,10 € e 0,75 € di partenza, correggibili:
+     il prezzo corretto resta per le spese dopo). Dopo l'invio i conteggi tornano a 0 */
+  function mostraBuste() {
+    $("buste").textContent = String(stato.buste); $("scatole").textContent = String(stato.scatole);
+    $("buste-meno").disabled = stato.buste <= 0; $("scatole-meno").disabled = stato.scatole <= 0;
+    if (document.activeElement !== $("prezzo-busta")) $("prezzo-busta").value = euro(stato.prezzoBusta);
+    if (document.activeElement !== $("prezzo-scatola")) $("prezzo-scatola").value = euro(stato.prezzoScatola);
+  }
+  function cambiaSac(chi, d) {
+    stato[chi] = Math.max(0, Math.min(99, (stato[chi] || 0) + d));
+    salva(); mostraBuste(); disegnaTotale(); aggiornaConteggio();
+  }
+  $("buste-meno").onclick = function () { cambiaSac("buste", -1); };
+  $("buste-piu").onclick = function () { cambiaSac("buste", 1); };
+  $("scatole-meno").onclick = function () { cambiaSac("scatole", -1); };
+  $("scatole-piu").onclick = function () { cambiaSac("scatole", 1); };
+  [["prezzo-busta", "prezzoBusta"], ["prezzo-scatola", "prezzoScatola"]].forEach(function (c) {
+    $(c[0]).oninput = function () { var n = numero(this.value); if (n != null) { stato[c[1]] = n; salva(); disegnaTotale(); aggiornaConteggio(); } };
+    $(c[0]).onchange = function () { this.value = euro(stato[c[1]]); };   /* campo svuotato o storto: torna il prezzo valido */
+  });
+  var vista = "inserimento";
+
+  /* barra in basso, sempre in vista (Carlo, 02/12/2026): quanto ho speso finora e quanti articoli */
+  function aggiornaConteggio() {
+    var n = stato.prodotti.length, a = totaleArticoli(), t = calcolaTotale();
+    $("conteggio").innerHTML = n === 0 ? "Lista vuota"
+      : "<b>" + euro(t.totale) + " €</b> · <b>" + a + "</b> " + (a === 1 ? "articolo" : "articoli") +
+        "<small>" + n + " " + (n === 1 ? "prodotto" : "prodotti") + " in lista" +
+        (t.senza ? " · " + t.senza + " senza prezzo" : "") + "</small>";
+  }
+
+  function mostraVista(v) {
+    vista = v;
+    spegni();
+    fermaAscolto();
+    $("vista-inserimento").hidden = v !== "inserimento";
+    $("vista-riepilogo").hidden = v !== "riepilogo";
+    $("btn-vista").textContent = v === "inserimento" ? "Riepilogo" : (inModifica ? "Riepilogo" : "Aggiungi altri");
+    $("titolo").textContent = v === "inserimento" ? (inModifica ? "Modifica prodotto" : "Raccolta Barcode") : "Riepilogo";
+    if (v === "riepilogo") disegnaRiepilogo();
+    aggiornaConteggio();
+    window.scrollTo(0, 0);
+    proponiFotocamera();
+  }
+  $("btn-vista").onclick = function () {
+    if (vista === "inserimento") { if (inModifica) svuotaModulo(); mostraVista("riepilogo"); }
+    else mostraVista("inserimento");
+  };
+
+  function voce(dl, nome, valore) {
+    if (valore === "" || valore == null) return;
+    var dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = nome; dd.textContent = valore;
+    dl.appendChild(dt); dl.appendChild(dd);
+  }
+  var NOMI_UNITA = { G: "gr", KG: "kg", ML: "ml", CL: "cl", LT: "lt", PZ: "pezzi", UOVA: "uova", ROTOLI: "rotoli" };
+
+  /* totale della spesa: prezzo della confezione × pezzi; chi non ha il prezzo resta fuori e lo dico */
+  function calcolaTotale() {
+    var totale = 0, senza = 0;
+    stato.prodotti.forEach(function (p) {
+      if (p.banco) {
+        (p.voci || []).forEach(function (v) { if (v.prezzo == null) senza++; else totale += v.prezzo; });
+        return;
+      }
+      if (p.prezzoConfezione == null) senza++;
+      else totale += p.prezzoConfezione * (p.pezzi || 1);
+    });
+    totale += sacchettiSpesa().euro;   /* il sacchetto si paga anche se il prezzo del prodotto manca (come nel workflow) */
+    totale += stato.buste * stato.prezzoBusta + stato.scatole * stato.prezzoScatola;
+    return { totale: Math.round(totale * 100 + 1e-6) / 100, senza: senza };
+  }
+  /* prodotti sospetti quando il totale non torna (Carlo, 11/12/2026): prima gli scontati, poi quelli col
+     prezzo proposto dall'app e mai toccato */
+  function sospetti() {
+    var nome = function (p) { return [p.marca, p.alimento].filter(Boolean).join(" · ") || p.barcode || "senza nome"; };
+    var riga_ = function (p, perche) {
+      return nome(p) + ": " + (p.prezzoConfezione != null ? euro(p.prezzoConfezione) + " €" : "senza prezzo") + " (" + perche + ")";
+    };
+    var a = [], b = [];
+    stato.prodotti.forEach(function (p) {
+      if (p.banco) return;
+      if (p.scontato) a.push(riga_(p, "scontato" + (p.scontoPerc ? " del " + testoNumero(p.scontoPerc) + "%" : "")));
+      else if (p.prezzoProposto) b.push(riga_(p, "prezzo proposto dall'app"));
+    });
+    return a.concat(b);
+  }
+  function disegnaTotale() {
+    var box = $("riep-totale"), t = calcolaTotale(), senza = t.senza;
+    box.hidden = stato.prodotti.length === 0;
+    box.innerHTML = "<span>Totale spesa</span>";
+    var cifra = document.createElement("b"); cifra.style.fontSize = "22px";
+    cifra.textContent = euro(t.totale) + " €";
+    box.appendChild(cifra);
+    var dett = document.createElement("div"); dett.style.cssText = "color: var(--ink-2); font-size: 14px; margin-top: 4px";
+    /* articoli scomposti (Carlo, 11/12/2026), da confrontare con la riga «ART» dello scontrino; i sacchetti
+       dell'ortofrutta non sono articoli */
+    var tot = totaleArticoli(), merce = tot - stato.buste - stato.scatole;
+    dett.textContent = tot + " articoli = " + merce + (merce === 1 ? " pezzo" : " pezzi") + " + " + stato.buste + (stato.buste === 1 ? " busta" : " buste") +
+      " + " + stato.scatole + (stato.scatole === 1 ? " scatola" : " scatole") +
+      (senza ? " · " + senza + (senza === 1 ? " prodotto senza prezzo, non contato" : " prodotti senza prezzo, non contati") : "");
+    box.appendChild(dett);
+    /* totale dello scontrino scritto da Carlo (02/12/2026): facoltativo, se c'è dico di quanto non torna */
+    var scr = numero(stato.totaleScontrino), diff = scr == null ? null : tondo(t.totale - scr);
+    if (scr != null) {
+      var d = document.createElement("div");
+      if (Math.abs(diff) < 0.005) { d.className = "differenza ok"; d.textContent = "Torna con lo scontrino al centesimo"; }
+      else {
+        d.className = "differenza allarme";
+        d.textContent = "Differenza con lo scontrino: " + (diff > 0 ? "+" : "−") + euro(Math.abs(diff)) + " € (l'app conta " +
+          (diff > 0 ? "di più" : "di meno") + "). Controlla i prezzi scritti";
+        var sosp = sospetti();
+        if (sosp.length) {
+          var sp = document.createElement("div"); sp.textContent = "Da controllare per primi:"; sp.style.marginTop = "6px";
+          var ul = document.createElement("ul"); ul.className = "sospetti";
+          sosp.forEach(function (s) { var li = document.createElement("li"); li.textContent = s; ul.appendChild(li); });
+          d.appendChild(sp); d.appendChild(ul);
+        }
+      }
+      box.appendChild(d);
+    }
+    $("riep-scontrino").hidden = stato.prodotti.length === 0;
+    if (document.activeElement !== $("totale-scontrino")) $("totale-scontrino").value = scr == null ? "" : euro(scr);
+  }
+  $("totale-scontrino").oninput = function () { stato.totaleScontrino = this.value.trim(); salva(); disegnaTotale(); };
+  $("totale-scontrino").onchange = function () {
+    var n = numero(this.value); stato.totaleScontrino = n == null ? "" : euro(n); this.value = stato.totaleScontrino; salva(); disegnaTotale();
+  };
+
+  function disegnaRiepilogo() {
+    var neg = $("riep-negozio");
+    neg.innerHTML = "<span>Negozio</span>";
+    neg.appendChild(document.createTextNode(stato.negozio || "Non indicato"));
+    if (stato.documento || stato.dataScontrino) {
+      var sc = document.createElement("span"); sc.textContent = "Scontrino"; sc.style.marginTop = "10px";
+      neg.appendChild(sc);
+      neg.appendChild(document.createTextNode((stato.documento || "numero non indicato") + (stato.dataScontrino ? " del " + dataIt(stato.dataScontrino) : "")));
+    }
+    var lista = $("riep-lista"); lista.innerHTML = "";
+    $("btn-invia").disabled = stato.prodotti.length === 0;
+    $("riep-buste").hidden = stato.prodotti.length === 0;
+    $("riep-note").hidden = stato.prodotti.length === 0;
+    if (document.activeElement !== $("note-spesa")) $("note-spesa").value = stato.note || "";
+    /* sacchetti dello sfuso: solo per sapere quanti e quanto, sono già dentro i prezzi */
+    var sac = sacchettiSpesa(), boxSac = $("riep-sacchetti");
+    boxSac.hidden = sac.n === 0;
+    boxSac.innerHTML = "<span>Sacchetti dello sfuso</span>";
+    boxSac.appendChild(document.createTextNode(sac.n + (sac.n === 1 ? " sacchetto" : " sacchetti") + " · " + euro(sac.euro) + " €"));
+    var spieg = document.createElement("small"); spieg.className = "riep-nota";
+    spieg.textContent = "Già compresi negli addebiti dei prodotti: nel totale non si sommano di nuovo.";
+    boxSac.appendChild(spieg);
+    mostraBuste();
+    disegnaTotale();
+    if (stato.prodotti.length === 0) {
+      var v = document.createElement("div"); v.className = "vuoto-lista";
+      v.textContent = "Nessun prodotto in lista."; lista.appendChild(v);
+      return;
+    }
+    stato.prodotti.forEach(function (p, i) {
+      var c = document.createElement("div"); c.className = "prodotto";
+      var testa = document.createElement("div"); testa.className = "testa";
+      var nome = p.banco ? "Busta del banco" : [p.marca, p.alimento].filter(Boolean).join(" · ");
+      var cod = document.createElement("div"); cod.className = "codice" + (p.barcode || nome ? "" : " vuoto");
+      if (nome) cod.style.fontFamily = "inherit";
+      cod.textContent = (i + 1) + ". " + (nome || p.barcode || "senza barcode");
+      var nv = (p.voci || []).length;
+      var pz = document.createElement("div"); pz.className = "pezzi"; pz.textContent = p.banco ? nv + (nv === 1 ? " voce" : " voci") : "× " + (p.pezzi || 1);
+      testa.appendChild(cod); testa.appendChild(pz); c.appendChild(testa);
+
+      var dl = document.createElement("dl"); dl.className = "dettagli";
+      if (nome && p.barcode) voce(dl, "Barcode", p.barcode);
+      if (p.banco) {
+        var totBusta = 0;
+        (p.voci || []).forEach(function (v, k) {
+          var u = NOMI_UNITA[v.unita] || "";
+          var parti = [v.quantita == null ? "" : testoNumero(v.quantita) + " " + u, v.prezzo == null ? "" : euro(v.prezzo) + " €",
+            v.prezzoKg == null ? "" : euro(v.prezzoKg) + " €/" + (v.unita === "ML" || v.unita === "LT" ? "lt" : "kg")].filter(Boolean);
+          voce(dl, v.alimento || "Voce " + (k + 1), parti.join(" · ") || "—");
+          if (v.prezzo != null) totBusta += v.prezzo;
+        });
+        voce(dl, "Totale busta", euro(tondo(totBusta)) + " €");
+        voce(dl, "Note", p.note);
+        voce(dl, "Inserito", (p.dataOra || "").slice(11));
+        c.appendChild(dl);
+        aggiungiPulsanti(c, p, i);
+        lista.appendChild(c);
+        return;
+      }
+      var nu = " " + (NOMI_UNITA[p.unita] || ""), npz = p.perConfezione > 1 ? p.perConfezione : 1;
+      voce(dl, "Quantità", p.quantita == null ? "" : npz > 1
+        ? npz + " × " + testoNumero(Math.round(p.quantita / npz * 1000) / 1000) + nu + " = " + testoNumero(p.quantita) + nu
+        : testoNumero(p.quantita) + nu);
+      voce(dl, "Prezzo a pezzo", npz > 1 && p.prezzoConfezione != null ? euro(Math.round(p.prezzoConfezione / npz * 100 + 1e-6) / 100) + " €" : "");
+      var conSconto = p.scontato && p.scontoPerc;
+      voce(dl, conSconto ? "Prezzo scontato" : "Prezzo confezione", p.prezzoConfezione != null ? euro(p.prezzoConfezione) + " €" : "");
+      var pienoConf = !conSconto ? null : p.prezzoPieno != null ? p.prezzoPieno
+        : p.prezzoConfezione != null ? tondo(p.prezzoConfezione / (1 - p.scontoPerc / 100)) : null;
+      voce(dl, "Prezzo pieno", pienoConf != null ? euro(pienoConf) + " €" : "");
+      if (p.sfuso) {
+        voce(dl, "Sacchetto", euro(p.sacchetto) + " €");
+        voce(dl, "Addebito", p.prezzoConfezione != null ? euro(tondo(p.prezzoConfezione + (p.sacchetto || 0))) + " €" : "");
+      }
+      voce(dl, nomePrezzoUnitario(p.unita) + (p.scontato ? " scontato" : ""), p.prezzoKgLt != null ? euro(p.prezzoKgLt) + " €" : "");
+      var pieno = p.scontato && p.scontoPerc ? kgPieno(p.prezzoKgLt, true, p.scontoPerc) : null;
+      voce(dl, nomePrezzoUnitario(p.unita) + " pieno", pieno != null ? euro(pieno) + " €" : "");
+      voce(dl, "Scontato", p.scontato ? "Sì" + (p.scontoPerc ? ", " + testoNumero(p.scontoPerc) + "%" : "") : "");
+      voce(dl, "Scadenza", dataIt(p.scadenza));
+      voce(dl, "Note", p.note);
+      voce(dl, "Inserito", (p.dataOra || "").slice(11));
+      c.appendChild(dl);
+      aggiungiPulsanti(c, p, i);
+      lista.appendChild(c);
+    });
+  }
+
+  function aggiungiPulsanti(c, p, i) {
+      var fila = document.createElement("div"); fila.className = "fila";
+      var mod = document.createElement("button"); mod.className = "ghost"; mod.textContent = "Modifica";
+      mod.onclick = function () {
+        svuotaModulo();
+        inModifica = p.id;
+        riempiModulo(p);
+        $("btn-aggiungi").textContent = "Salva le modifiche";
+        $("btn-annulla").hidden = false;
+        $("label-prodotto").textContent = "Prodotto " + (i + 1);
+        mostraVista("inserimento");
+      };
+      var del = document.createElement("button"); del.className = "danger"; del.textContent = "Elimina";
+      del.onclick = function () {
+        if (!confirm("Elimino il prodotto " + (i + 1) + (p.barcode ? " (" + p.barcode + ")" : "") + "?")) return;
+        stato.prodotti = stato.prodotti.filter(function (x) { return x.id !== p.id; });
+        if (stato.prodotti.length === 0) { stato.idSpesa = ""; stato.oraPrimo = ""; }
+        salva(); disegnaRiepilogo(); aggiornaConteggio();
+      };
+      fila.appendChild(mod); fila.appendChild(del); c.appendChild(fila);
+  }
+
+  /* ---------- collegamento al foglio ---------- */
+
+  function chiama(corpo) {
+    /* testo semplice: il browser non fa la domanda preliminare (CORS) che n8n non gestisce */
+    return fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify(corpo) })
+      .then(function (r) { if (!r.ok) throw new Error("risposta " + r.status); return r.json(); });
+  }
+
+  function mostraStato() {
+    var s = $("stato-foglio"); s.innerHTML = "";
+    if (stato.chiave) {
+      s.appendChild(document.createTextNode("Collegato al foglio RACCOLTA_BARCODE · "));
+      var b = document.createElement("button"); b.textContent = "Scollega";
+      b.onclick = function () { if (confirm("Scollego il telefono dal foglio? La lista resta qui.")) { stato.chiave = ""; salva(); mostraStato(); } };
+      s.appendChild(b);
+    } else {
+      s.appendChild(document.createTextNode("Non collegato · "));
+      var c = document.createElement("button"); c.textContent = "Collega al foglio";
+      c.onclick = collega;
+      s.appendChild(c);
+    }
+  }
+
+  function collega() {
+    var p = prompt("Scrivi la parola d'ordine del foglio (la stessa dello Scanner Dispensa):", "");
+    if (!p) return;
+    chiama({ chiave: p.trim() }).then(function (d) {
+      if (d && d.ok) {
+        stato.chiave = p.trim();
+        if (Array.isArray(d.negozi)) { stato.negozi = d.negozi; mostraNegozi(); }
+        if (d.catalogo && typeof d.catalogo === "object") stato.catalogo = d.catalogo;
+        salva(); mostraStato();
+        if (vista === "riepilogo") nota("nota-invio", "Collegato. Ora tocca «Invia a n8n».", "ok");
+      } else {
+        alert("La parola d'ordine non è giusta.");
+      }
+    }).catch(function () { alert("Non riesco a raggiungere n8n: controlla la connessione e riprova."); });
+  }
+
+  /* a ogni apertura aggiorno l'elenco dei negozi, senza disturbare se manca la rete */
+  if (stato.chiave) {
+    chiama({ chiave: stato.chiave }).then(function (d) {
+      if (d && d.ok && Array.isArray(d.negozi)) {
+        stato.negozi = d.negozi; mostraNegozi();
+        if (d.catalogo && typeof d.catalogo === "object") stato.catalogo = d.catalogo;
+        salva();
+      }
+      else if (d && d.errore === "PAROLA_ERRATA") { stato.chiave = ""; salva(); mostraStato(); }
+    }).catch(function () {});
+  }
+
+  /* ---------- invio ---------- */
+
+  var inviando = false;
+  $("btn-invia").onclick = function () {
+    if (inviando || stato.prodotti.length === 0) return;
+    if (!stato.chiave) { collega(); return; }
+    if (!controllaDocumento()) { nota("nota-invio", "Il numero dello scontrino non è nel formato 0000-0000: correggilo in alto o cancellalo.", "allarme"); return; }
+    if (!stato.negozio && !confirm("Non hai indicato il negozio: senza, sarà difficile abbinare la spesa allo scontrino. Invio lo stesso?")) return;
+    /* totale dello scontrino (Carlo, 11/12/2026): prima di mandare a n8n l'app dice se torna */
+    var scr = numero(stato.totaleScontrino), app = calcolaTotale().totale;
+    if (scr == null) {
+      if (!confirm("Non hai scritto il totale dello scontrino: non posso controllare se la somma torna. Invio lo stesso?")) {
+        $("totale-scontrino").focus(); return;
+      }
+    } else if (Math.abs(tondo(app - scr)) >= 0.005) {
+      var s = sospetti();
+      if (!confirm("L'app conta " + euro(app) + " €, lo scontrino " + euro(scr) + " € (differenza " + euro(Math.abs(tondo(app - scr))) + " €)." +
+        (s.length ? "\nDa controllare: " + s.slice(0, 3).join("; ") + "." : "") + "\nInvio lo stesso?")) return;
+    }
+    inviando = true;
+    $("btn-invia").disabled = true;
+    nota("nota-invio", "Invio in corso…");
+    var n = stato.prodotti.length;
+    var corpo = {
+      chiave: stato.chiave,
+      spesa: { idSpesa: stato.idSpesa, negozio: stato.negozio, oraPrimoProdotto: stato.oraPrimo, oraInvio: adesso(),
+        documento: stato.documento, dataScontrino: stato.dataScontrino,
+        buste: stato.buste, prezzoBusta: stato.prezzoBusta, scatole: stato.scatole, prezzoScatola: stato.prezzoScatola,
+        note: (stato.note || "").replace(/\s+/g, " ").trim().toUpperCase(),
+        totaleScontrino: numero(stato.totaleScontrino) },
+      prodotti: stato.prodotti.map(function (p) {
+        return {
+          id: p.id, dataOra: p.dataOra, barcode: p.barcode, pezzi: p.pezzi, quantita: p.quantita, unita: p.unita,
+          perConfezione: p.perConfezione || 1,
+          prezzoKgLt: p.prezzoKgLt, prezzoConfezione: p.prezzoConfezione, scontato: p.scontato,
+          scontoPerc: p.scontoPerc, scadenza: p.scadenza,
+          marca: p.marca || "", alimento: p.alimento || "", aggiornaAnagrafica: !!p.aggiornaAnagrafica,
+          sfuso: !!p.sfuso, sacchetto: p.sfuso ? p.sacchetto : null, note: p.note || "",
+          banco: !!p.banco, voci: p.banco ? p.voci || [] : []
+        };
+      })
+    };
+    chiama(corpo).then(function (d) {
+      if (d && d.ok) {
+        stato.prodotti = []; stato.idSpesa = ""; stato.oraPrimo = ""; stato.buste = 0; stato.scatole = 0;
+        stato.note = ""; $("note-spesa").value = "";
+        stato.totaleScontrino = ""; $("totale-scontrino").value = "";
+        stato.documento = ""; stato.dataScontrino = ""; mostraScontrino(); controllaDocumento();
+        salva();
+        disegnaRiepilogo(); aggiornaConteggio();
+        nota("nota-invio", "Inviati " + (d.ricevuti || n) + " prodotti: sono sul foglio. La lista è di nuovo vuota.", "ok");
+      } else if (d && d.errore === "PAROLA_ERRATA") {
+        stato.chiave = ""; salva(); mostraStato();
+        nota("nota-invio", "La parola d'ordine non è più giusta: tocca «Collega al foglio» in alto e riscrivila. La lista è ancora qui.", "allarme");
+      } else {
+        nota("nota-invio", "n8n non ha confermato l'invio. La lista è ancora qui: riprova tra poco.", "allarme");
+      }
+    }).catch(function () {
+      nota("nota-invio", "Non riesco a raggiungere n8n (manca la rete?). La lista è al sicuro sul telefono: riprova quando c'è connessione.", "allarme");
+    }).then(function () {
+      inviando = false;
+      $("btn-invia").disabled = stato.prodotti.length === 0;
+    });
+  };
+
+  /* ---------- partenza ---------- */
+
+  mostraPezzi();
+  ricalcola();
+  mostraStato();
+  aggiornaConteggio();
+  proponiFotocamera();
+  if (stato.prodotti.length === 0) doveSono(true);   /* spesa nuova: propongo il negozio dove sei */
+})();
+</script>
+</body>
+</html>
