@@ -144,6 +144,10 @@
   .barra .dentro { max-width: 600px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
   .conteggio { flex: 1; min-width: 0; font-size: 15px; color: var(--ink-2); }
   .conteggio b { color: var(--ink); font-size: 17px; }
+  .conteggio small { display: block; font-size: 13px; }
+  .differenza { margin-top: 8px; font-size: 15px; font-weight: 600; }
+  .differenza.ok { color: var(--verde); }
+  .differenza.allarme { color: var(--arancio); }
 
   /* ---------- riepilogo ---------- */
   .prodotto { background: var(--card); border-radius: var(--raggio); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -164,6 +168,17 @@
   .voce-testa { min-height: 34px !important; font-size: 13px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--ink-2); justify-content: space-between; }
   .voce-testa button { color: var(--rosso); font-size: 14px; font-weight: 600; text-transform: none; padding: 4px 0 4px 12px; }
   .riep-nota { font-size: 13px; color: var(--ink-2); display: block; margin-top: 4px; }
+  /* ---------- colori del modulo (Carlo, 11/12/2026): quante ne compro / com'è fatta la confezione ---------- */
+  .riga.sez-pezzi { background: var(--blu-velo); box-shadow: inset 4px 0 0 var(--blu); }
+  .riga.sez-formato { background: var(--verde-velo); box-shadow: inset 4px 0 0 var(--verde); }
+  /* ---------- prezzo proposto, prodotti sospetti, negozio vicino (11/12/2026) ---------- */
+  .btn-piccolo { height: 32px; padding: 0 10px; border-radius: 8px; background: var(--blu-velo); color: var(--blu); font-size: 14px; font-weight: 600; flex: none; }
+  .sospetti { margin: 6px 0 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); font-weight: 400; }
+  .proposta-negozio { background: var(--blu-velo); border-radius: var(--raggio); padding: 12px 14px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .proposta-negozio b { font-size: 16px; }
+  .proposta-negozio .fila button { height: 42px; font-size: 16px; border-radius: 12px; }
+  .proposta-negozio .vicini { display: flex; flex-direction: column; gap: 6px; }
+  .proposta-negozio .vicini button { text-align: left; padding: 10px 12px; border-radius: 10px; background: var(--card); font-size: 15px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -199,9 +214,12 @@
         <div class="riga">
           <input id="negozio" list="negozi" placeholder="Es. ESSELUNGA SARONNO" autocomplete="off" style="text-align: left" aria-label="negozio">
           <datalist id="negozi"></datalist>
+          <button class="btn-mic" id="btn-dove" type="button" aria-label="cerca il negozio dove sono" title="Dove sono?"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
+          <button class="btn-mic" id="mic-negozio" type="button" aria-label="detta il negozio" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
         </div>
       </div>
-      <p class="nota">Resta lo stesso per tutta la spesa. Scegli dall'elenco i negozi già visti negli scontrini.</p>
+      <div class="proposta-negozio" id="proposta-negozio" hidden></div>
+      <p class="nota" id="nota-negozio">Resta lo stesso per tutta la spesa. Scegli dall'elenco i negozi già visti negli scontrini.</p>
     </section>
 
     <section>
@@ -232,7 +250,7 @@
           <input id="alimento" placeholder="Es. LATTE INTERO" autocomplete="off" autocapitalize="characters">
           <button class="btn-mic" id="mic-alimento" type="button" aria-label="detta l'alimento" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
         </div>
-        <div class="riga normale">
+        <div class="riga normale sez-pezzi">
           <span class="nome">Pezzi</span>
           <div class="stepper">
             <button type="button" id="meno" aria-label="un pezzo in meno">−</button>
@@ -240,12 +258,12 @@
             <button type="button" id="piu" aria-label="un pezzo in più">+</button>
           </div>
         </div>
-        <div class="riga normale">
+        <div class="riga normale sez-formato">
           <label for="per-conf">Confezione da</label>
           <input id="per-conf" inputmode="numeric" placeholder="1" autocomplete="off">
           <span class="eur">pz</span>
         </div>
-        <div class="riga normale">
+        <div class="riga normale sez-formato">
           <label for="quantita" id="label-quantita">Quantità</label>
           <input id="quantita" inputmode="decimal" placeholder="Es. 500" autocomplete="off">
           <select id="unita" class="piccolo" aria-label="unità">
@@ -263,6 +281,7 @@
           <label for="prezzo-conf" id="label-prezzo-conf">Prezzo confezione</label>
           <input id="prezzo-conf" inputmode="decimal" placeholder="0,00" autocomplete="off">
           <span class="eur">€</span>
+          <button class="btn-piccolo" id="btn-prezzo-cambiato" type="button" hidden>Prezzo cambiato</button>
         </div>
         <div class="riga normale">
           <label for="scontato">Scontato</label>
@@ -379,6 +398,17 @@
       </div>
     </section>
     <div class="negozio-riep" id="riep-totale" hidden></div>
+    <section id="riep-scontrino" hidden>
+      <p class="label">Totale dello scontrino</p>
+      <div class="gruppo">
+        <div class="riga">
+          <label for="totale-scontrino">Totale pagato</label>
+          <input id="totale-scontrino" inputmode="decimal" placeholder="dallo scontrino" autocomplete="off">
+          <span class="eur">€</span>
+        </div>
+      </div>
+      <p class="nota" id="nota-differenza">Il «TOTALE COMPLESSIVO» stampato sullo scontrino: l'app ti dice se torna con la sua somma.</p>
+    </section>
     <section>
       <button class="primary largo" id="btn-invia" type="button">Invia a n8n</button>
       <p class="nota" id="nota-invio"></p>
@@ -408,7 +438,8 @@
   /* ---------- memoria sul telefono (può mancare: la pagina funziona lo stesso) ---------- */
 
   var stato = { prodotti: [], idSpesa: "", oraPrimo: "", negozio: "", negozi: [], chiave: "", documento: "", dataScontrino: "", catalogo: {},
-    buste: 0, scatole: 0, prezzoBusta: 0.10, prezzoScatola: 0.75, prezzoSacchetto: 0.01, note: "" };
+    buste: 0, scatole: 0, prezzoBusta: 0.10, prezzoScatola: 0.75, prezzoSacchetto: 0.01, note: "", totaleScontrino: "",
+    posizioniNegozi: {} };
   try {
     var salvato = JSON.parse(localStorage.getItem(MEMORIA) || "null");
     if (salvato && typeof salvato === "object") { for (var k in stato) if (salvato[k] !== undefined) stato[k] = salvato[k]; }
@@ -464,6 +495,7 @@
   });
   function percentuale() { var n = numero($("sconto-perc").value); return n != null && n > 0 && n < 100 ? n : null; }
   $("sconto-perc").oninput = function () {
+    prezzoToccato();
     if (this.value.trim() && percentuale() == null) nota("nota-prodotto", "Lo sconto va da 1 a 99 (es. 30 o 12,5).", "allarme");
     else nota("nota-prodotto", "Nessun campo è obbligatorio. Il prezzo è quello pagato, già scontato.");
     ricalcola();
@@ -481,7 +513,30 @@
   $("scontato").onchange = function () {
     $("sconto-perc").disabled = !this.checked;
     if (!this.checked) $("sconto-perc").value = "";
+    /* sconto aggiunto su un prezzo proposto senza sconto: il prezzo resta quello pagato l'ultima volta,
+       il pieno si ricalcola da lì. Se il cartellino dice un altro prezzo, si riparte da «Prezzo cambiato» */
+    if (this.checked && proposto && !proposto.sconto && !proposto.toccato)
+      nota("nota-prodotto", euro(proposto.pagato) + " € è il prezzo pagato l'ultima volta: resta fermo e il pieno si calcola con lo sconto. " +
+        "Se oggi il cartellino dice un altro prezzo, tocca «Prezzo cambiato».", "allarme");
+    prezzoToccato();
     ricalcola();
+  };
+
+  /* ---------- prezzo proposto dal catalogo (Carlo, 11/12/2026, caso Biraghi) ---------- */
+  /* proposto: pieno, pagato e sconto dell'ultima volta, scritti nei campi da precompila(). Finché Carlo non
+     tocca i prezzi il prodotto resta «col prezzo proposto»: nel riepilogo è fra i sospetti se il totale non
+     torna. storico: l'ultimo prezzo pagato, per l'avviso dei ±20% all'«Aggiungi» (resta anche dopo il reset) */
+  var proposto = null, storico = null;
+  function prezzoToccato() { if (proposto) proposto.toccato = true; }
+  $("btn-prezzo-cambiato").onclick = function () {
+    $("prezzo-conf").value = ""; $("prezzo-pieno").value = ""; $("prezzo-kg").value = ""; $("calcolato").textContent = "";
+    $("scontato").checked = false; $("sconto-perc").value = ""; $("sconto-perc").disabled = true;
+    fontePrezzo = "pagato"; kgAMano = false;
+    if (proposto) proposto.toccato = true;
+    this.hidden = true;
+    ricalcola();
+    nota("nota-prodotto", "Scrivi il prezzo del cartellino; se è in offerta spunta «Scontato» e scrivi la %: il pieno lo calcolo io.");
+    $("prezzo-conf").focus();
   };
 
   /* prezzo scontato e prezzo pieno della confezione (chiesto da Carlo il 26/11/2026): con lo sconto
@@ -511,7 +566,7 @@
       if (pa != null) $("calcolato-pieno").textContent = "calcolato";
     }
   }
-  $("prezzo-pieno").oninput = function () { fontePrezzo = "pieno"; ricalcola(); };
+  $("prezzo-pieno").oninput = function () { fontePrezzo = "pieno"; prezzoToccato(); ricalcola(); };
 
   /* prezzo al kg, al litro, a uovo o a rotolo: prezzo della confezione diviso il suo contenuto */
   function nomePrezzoUnitario(u) {
@@ -551,6 +606,8 @@
     $("riga-pezzo").hidden = !(n > 1 && p != null);
   }
   function ricalcola() {
+    /* un prezzo cambiato dopo l'avviso va ricontrollato: il pulsante torna normale */
+    if (avvisoPrezzi) { avvisoPrezzi = ""; $("btn-aggiungi").textContent = inModifica ? "Salva le modifiche" : "Aggiungi alla lista"; }
     aggiornaPrezzi();
     ricalcolaKg();
     aggiornaPieno();
@@ -576,9 +633,10 @@
     }
   }
   $("quantita").oninput = ricalcola;
-  $("prezzo-conf").oninput = function () { fontePrezzo = "pagato"; ricalcola(); };
+  $("prezzo-conf").oninput = function () { fontePrezzo = "pagato"; prezzoToccato(); ricalcola(); };
   $("unita").onchange = ricalcola;
   $("prezzo-kg").oninput = function () {
+    prezzoToccato();
     kgAMano = this.value.trim() !== "";
     $("calcolato").textContent = "";
     if (!kgAMano) ricalcola(); else aggiornaPieno();
@@ -719,14 +777,15 @@
      non compaiono e si scrive a mano */
   var Riconoscitore = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   var NOTA_BASE = "Nessun campo è obbligatorio. Il prezzo è quello pagato, già scontato.";
-  var NOMI_CAMPO = { marca: "la marca", alimento: "l'alimento", "note-prodotto": "la nota", "note-spesa": "la nota della spesa" };
+  var NOMI_CAMPO = { marca: "la marca", alimento: "l'alimento", "note-prodotto": "la nota", "note-spesa": "la nota della spesa", negozio: "il negozio" };
+  var NOTA_NEGOZIO = "Resta lo stesso per tutta la spesa. Scegli dall'elenco i negozi già visti negli scontrini.";
   function nomeCampo(c) { return NOMI_CAMPO[c] || (/^voce-alimento-/.test(c) ? "l'alimento della voce" : "il campo"); }
   /* le note si aggiungono a quello che c'è già; quella della spesa ha gli avvisi in fondo al Riepilogo */
   function aggiunge(c) { return /^note-/.test(c); }
-  function doveAvvisi(c) { return c === "note-spesa" ? "nota-invio" : "nota-prodotto"; }
-  function testoBase(c) { return c === "note-spesa" ? "" : NOTA_BASE; }
+  function doveAvvisi(c) { return c === "note-spesa" ? "nota-invio" : c === "negozio" ? "nota-negozio" : "nota-prodotto"; }
+  function testoBase(c) { return c === "note-spesa" ? "" : c === "negozio" ? NOTA_NEGOZIO : NOTA_BASE; }
   var rec = null;
-  if (Riconoscitore) ["mic-marca", "mic-alimento", "mic-note-prodotto", "mic-note-spesa"].forEach(function (b) { $(b).hidden = false; });
+  if (Riconoscitore) ["mic-marca", "mic-alimento", "mic-note-prodotto", "mic-note-spesa", "mic-negozio"].forEach(function (b) { $(b).hidden = false; });
   function pulisciDettato(t) { return String(t || "").replace(/[.,;:!?]+\s*$/, "").replace(/\s+/g, " ").trim().toUpperCase(); }
   function fermaAscolto() {
     if (!rec) return;
@@ -752,6 +811,7 @@
       el.value = aggiunge(campo) && el.value.trim() ? el.value.trim() + " " + t : t;
       if (el.maxLength > 0) el.value = el.value.slice(0, el.maxLength);
       el.dispatchEvent(new Event("input"));   /* chi ascolta il campo (nota della spesa, voce della busta) si aggiorna */
+      if (campo === "negozio") el.dispatchEvent(new Event("change"));   /* come scritto a mano: pulito e salvato */
     };
     r.onerror = function (ev) {
       var e = (ev && ev.error) || "";
@@ -782,7 +842,7 @@
       else ascolta(campo, null);
     };
   }
-  ["marca", "alimento", "note-prodotto", "note-spesa"].forEach(function (c) { attaccaMic(c); });
+  ["marca", "alimento", "note-prodotto", "note-spesa", "negozio"].forEach(function (c) { attaccaMic(c); });
   /* codice sconosciuto: detta la marca e poi l'alimento (solo i campi ancora vuoti), poi si va alla quantità */
   function dettaIlNome() {
     if ($("banco").checked) return false;   /* busta del banco: niente marca né alimento della scheda normale */
@@ -807,6 +867,8 @@
       (p.quantita != null && (p.quantita !== prima.quantita || p.unita !== (prima.unita || "")));
   }
   function precompila(cod) {
+    /* barcode cambiato: il prezzo dell'ultima volta era di un altro prodotto */
+    if (cod !== precompilato && !inModifica) { storico = null; proposto = null; precompilato = ""; $("btn-prezzo-cambiato").hidden = true; }
     var c = stato.catalogo && stato.catalogo[cod];
     if (!c || inModifica || cod === precompilato || $("banco").checked) return;
     precompilato = cod;
@@ -820,20 +882,31 @@
       if ($("per-conf").value === "" && n > 1) $("per-conf").value = String(n); else n = perConf();
       $("quantita").value = testoNumero(Math.round(c.quantita / n * 1000) / 1000); $("unita").value = c.unita;
     }
-    /* il catalogo propone il prezzo pieno: se Carlo spunta lo sconto, è il pieno a restare fermo */
-    if ($("prezzo-conf").value === "" && c.prezzo != null) {
-      $("prezzo-conf").value = euro(c.prezzo); $("prezzo-pieno").value = euro(c.prezzo); fontePrezzo = "pieno";
+    /* dall'11/12/2026 (caso Biraghi) il catalogo propone pieno, pagato e sconto dell'ultima volta, tutti in vista:
+       il campo del prezzo ha il PAGATO (la regola di sempre: prezzo scritto = prezzo pagato), con lo sconto
+       spuntato sotto compare il pieno. Se non tornano, «Prezzo cambiato» svuota e si riparte dal cartellino */
+    var pagato = c.pagato != null ? c.pagato : c.prezzo != null && c.sconto ? tondo(c.prezzo * (1 - c.sconto / 100)) : c.prezzo;
+    var kgPagato = c.prezzoKg != null && c.sconto ? tondo(c.prezzoKg * (1 - c.sconto / 100)) : c.prezzoKg;
+    storico = pagato != null || kgPagato != null ? { pagato: pagato, kg: kgPagato, quantita: c.quantita } : null;
+    if ($("prezzo-conf").value === "" && pagato != null) {
+      $("prezzo-conf").value = euro(pagato); fontePrezzo = "pagato";
+      if (c.sconto) {
+        $("scontato").checked = true; $("sconto-perc").disabled = false; $("sconto-perc").value = testoNumero(c.sconto);
+      }
+      proposto = { pieno: c.prezzo, pagato: pagato, sconto: c.sconto || null, toccato: false };
+      $("btn-prezzo-cambiato").hidden = false;
     }
     if ($("prezzo-kg").value === "" || !kgAMano) {
       kgAMano = false; ricalcola();
-      if ($("prezzo-kg").value === "" && c.prezzoKg != null) { $("prezzo-kg").value = euro(c.prezzoKg); kgAMano = true; }
+      if ($("prezzo-kg").value === "" && kgPagato != null) { $("prezzo-kg").value = euro(kgPagato); kgAMano = true; }
       aggiornaPieno();
     }
     aggiornaPezzo();
     var quando = dataIt(c.data), dove = c.negozio ? " a " + c.negozio : "";
-    var sconto = c.sconto ? " Allora era scontato del " + testoNumero(c.sconto) + "%: ti propongo il prezzo pieno." :
-      c.scontoIgnoto ? " Allora era scontato (senza percentuale): il prezzo è quello pagato." : "";
-    nota("nota-prodotto", "Già visto" + (quando ? " il " + quando : "") + dove + "." + sconto + " Controlla e correggi se è cambiato.", "ok");
+    var prezzi = !proposto ? "" : proposto.sconto
+      ? " Ultima volta: pieno " + euro(proposto.pieno) + " €, pagato " + euro(proposto.pagato) + " €, sconto " + testoNumero(proposto.sconto) + "%."
+      : " Ultima volta: pagato " + euro(proposto.pagato) + " €, senza sconto." + (c.scontoIgnoto ? " (Era scontato, senza percentuale.)" : "");
+    nota("nota-prodotto", "Già visto" + (quando ? " il " + quando : "") + dove + "." + prezzi + " Se il prezzo è cambiato tocca «Prezzo cambiato».", "ok");
   }
   /* dopo ogni aggiunta il catalogo del telefono si aggiorna: vale subito, anche senza rete */
   function aggiornaCatalogo(p) {
@@ -845,7 +918,7 @@
       data: (p.dataOra || adesso()).slice(0, 10), negozio: stato.negozio, quantita: p.quantita, unita: p.unita,
       perConfezione: p.perConfezione || 1,
       marca: p.marca || "", alimento: p.alimento || "",
-      prezzo: pieno(p.prezzoConfezione), prezzoKg: pieno(p.prezzoKgLt),
+      prezzo: pieno(p.prezzoConfezione), pagato: p.prezzoConfezione, prezzoKg: pieno(p.prezzoKgLt),
       sconto: s ? p.scontoPerc : null, scontoIgnoto: !!p.scontato && !s
     };
   }
@@ -862,6 +935,7 @@
     $("banco").checked = false; vociBanco = []; disegnaVoci(); applicaBanco();
     fermaAscolto();
     pezzi = 1; kgAMano = false; inModifica = ""; precompilato = "";
+    proposto = null; storico = null; avvisoPrezzi = ""; $("btn-prezzo-cambiato").hidden = true;
     mostraPezzi(); ricalcola();
     $("btn-aggiungi").textContent = "Aggiungi alla lista";
     $("btn-annulla").hidden = true;
@@ -905,8 +979,43 @@
       prezzoAMano: kgAMano,
       scontato: $("scontato").checked,
       scontoPerc: $("scontato").checked ? percentuale() : null,
-      scadenza: $("scadenza").value || ""
+      scadenza: $("scadenza").value || "",
+      /* solo sul telefono: prezzo proposto dall'app e mai toccato (sospetto se il totale non torna) */
+      prezzoProposto: !!(proposto && !proposto.toccato)
     };
+  }
+
+  /* ---------- controlli dei prezzi all'«Aggiungi» (Carlo, 11/12/2026) ---------- */
+  /* 1) i conti: pieno × (1 − sconto) = pagato, al centesimo; pagato non sopra il pieno.
+     2) lo storico: il pagato di oggi non si allontana di oltre il 20% dall'ultimo pagato. Stesso formato
+        dell'ultima volta → prezzo della confezione; formato diverso (pesati a peso variabile) → prezzo al kg.
+     Se qualcosa non torna l'avviso resta e il pulsante diventa «Aggiungi lo stesso»: un secondo tocco
+     senza cambiare i prezzi aggiunge comunque. Se torna tutto, nessun messaggio */
+  var SOGLIA_STORICO = 0.20;
+  var avvisoPrezzi = "";
+  function firmaPrezzi(p) { return [p.barcode, p.prezzoConfezione, p.prezzoPieno, p.scontoPerc, p.prezzoKgLt, p.pezzi].join("|"); }
+  function controllaPrezzi(p) {
+    var problemi = [];
+    if (p.scontato && p.scontoPerc && p.prezzoConfezione != null && p.prezzoPieno != null) {
+      var atteso = tondo(p.prezzoPieno * (1 - p.scontoPerc / 100));
+      if (p.prezzoConfezione > p.prezzoPieno + 0.005)
+        problemi.push("il prezzo scontato (" + euro(p.prezzoConfezione) + " €) è più alto del pieno (" + euro(p.prezzoPieno) + " €)");
+      else if (Math.abs(atteso - p.prezzoConfezione) > 0.011)
+        problemi.push("i conti non tornano: " + euro(p.prezzoPieno) + " € meno il " + testoNumero(p.scontoPerc) + "% fa " + euro(atteso) +
+          " €, non " + euro(p.prezzoConfezione) + " €");
+    }
+    if (storico) {
+      var oggi_ = null, prima = null, cosa = "";
+      var stessoFormato = storico.quantita == null || p.quantita == null || storico.quantita === p.quantita;
+      if (stessoFormato && storico.pagato != null && p.prezzoConfezione != null) { oggi_ = p.prezzoConfezione; prima = storico.pagato; }
+      else if (storico.kg != null && p.prezzoKgLt != null) { oggi_ = p.prezzoKgLt; prima = storico.kg; cosa = " " + nomePrezzoUnitario(p.unita).replace("Prezzo ", ""); }
+      if (prima && oggi_ != null && Math.abs(oggi_ - prima) / prima > SOGLIA_STORICO) {
+        var d = Math.round((oggi_ - prima) / prima * 100);
+        problemi.push("l'ultima volta l'hai pagato " + euro(prima) + " €" + cosa + ", oggi " + euro(oggi_) + " €" + cosa +
+          " (" + (d > 0 ? "+" : "−") + Math.abs(d) + "%)");
+      }
+    }
+    return problemi;
   }
 
   function riempiModulo(p) {
@@ -943,12 +1052,24 @@
     if (p.banco && !p.voci.length) { nota("nota-prodotto", "Scrivi almeno una voce della busta prima di aggiungere.", "allarme"); return; }
     var qualcosa = p.banco || p.barcode || p.marca || p.alimento || p.quantita != null || p.prezzoConfezione != null || p.prezzoKgLt != null || p.scontato || p.scadenza || p.sfuso || p.note;
     if (!qualcosa) { nota("nota-prodotto", "Compila almeno un campo prima di aggiungere.", "allarme"); return; }
+    if (!p.banco) {
+      var problemi = controllaPrezzi(p), firma = firmaPrezzi(p);
+      if (problemi.length && avvisoPrezzi !== firma) {
+        avvisoPrezzi = firma;
+        nota("nota-prodotto", "Controlla il prezzo: " + problemi.join("; ") + ". Correggi, oppure tocca «Aggiungi lo stesso».", "allarme");
+        this.textContent = "Aggiungi lo stesso";
+        return;
+      }
+    }
+    avvisoPrezzi = "";
     spegni();
     if (inModifica) {
       stato.prodotti.forEach(function (x) {
         if (x.id === inModifica) {
           /* già da mettere in anagrafica resta tale; altrimenti lo diventa se hai cambiato marca, alimento o formato */
           var flag = x.aggiornaAnagrafica || daMettereInAnagrafica(p, x);
+          /* resta «col prezzo proposto» solo se in modifica i prezzi non sono cambiati */
+          p.prezzoProposto = !!x.prezzoProposto && x.prezzoConfezione === p.prezzoConfezione && x.scontoPerc === p.scontoPerc;
           for (var k in p) x[k] = p[k];
           x.aggiornaAnagrafica = flag;
           aggiornaCatalogo(x);
@@ -979,12 +1100,129 @@
 
   $("negozio").value = stato.negozio || "";
   $("negozio").oninput = function () { stato.negozio = this.value.toUpperCase(); salva(); };
-  $("negozio").onchange = function () { this.value = this.value.toUpperCase().replace(/\s+/g, " ").trim(); stato.negozio = this.value; salva(); };
+  $("negozio").onchange = function () {
+    this.value = this.value.toUpperCase().replace(/\s+/g, " ").trim(); stato.negozio = this.value;
+    /* scritto o dettato subito dopo una ricerca 📍: la posizione resta legata a questo nome */
+    if (this.value && ultimaPosizione && Date.now() - ultimaPosizione.t < 15 * 60000) ricordaPosizione(this.value, ultimaPosizione);
+    salva();
+  };
   function mostraNegozi() {
     var dl = $("negozi"); dl.innerHTML = "";
     stato.negozi.forEach(function (n) { var o = document.createElement("option"); o.value = n; dl.appendChild(o); });
   }
   mostraNegozi();
+
+  /* ---------- negozio dalla posizione: 📍 «Dove sono?» (Carlo, 11/12/2026) ---------- */
+  /* 1) negozi già scelti: le coordinate stanno sul telefono (stato.posizioniNegozi), entro 150 m si
+        propongono senza rete; 2) altrimenti OpenStreetMap (Overpass) elenca i negozi entro 200 m, scritti come
+        la riconciliazione: "ESSELUNGA SOLARO - VIA VARESE 59". All'apertura parte da sola solo su una spesa
+        nuova (lista vuota): il negozio della spesa prima resta nel campo, quindi propone solo se trova un
+        negozio diverso; lontano dai negozi tace. Le coordinate escono dal telefono solo verso OpenStreetMap
+        e solo se nessun negozio già noto è vicino */
+  var OVERPASS = "https://overpass-api.de/api/interpreter";
+  var RAGGIO_NOTI = 150, RAGGIO_OSM = 200;
+  var ultimaPosizione = null;
+  function distanza(a, b) {
+    var r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+  function ricordaPosizione(nome, pos) {
+    stato.posizioniNegozi = stato.posizioniNegozi || {};
+    stato.posizioniNegozi[nome] = { lat: Math.round(pos.lat * 1e5) / 1e5, lon: Math.round(pos.lon * 1e5) / 1e5 };
+    salva();
+  }
+  function negoziNoti(pos) {
+    var mappa = stato.posizioniNegozi || {};
+    return Object.keys(mappa).map(function (n) { return { nome: n, m: distanza(pos, mappa[n]) }; })
+      .filter(function (x) { return x.m <= RAGGIO_NOTI; })
+      .sort(function (a, b) { return a.m - b.m; });
+  }
+  function pulito(s) { return String(s || "").replace(/\s+/g, " ").trim().toUpperCase(); }
+  /* nome come lo scrive la riconciliazione; se fra i negozi degli scontrini c'è uno che inizia uguale, vince quello */
+  function nomeNegozio(t) {
+    var insegna = pulito(t.name || t.brand), citta = pulito(t["addr:city"]);
+    if (!insegna) return "";
+    var testa = insegna + (citta && insegna.indexOf(citta) < 0 ? " " + citta : "");
+    var via = pulito(t["addr:street"]), num = pulito(t["addr:housenumber"]);
+    var gia = (stato.negozi || []).filter(function (n) { return n === testa || n.indexOf(testa + " - ") === 0; });
+    if (gia.length === 1) return gia[0];
+    return testa + (via ? " - " + via + (num ? " " + num : "") : "");
+  }
+  function negoziOsm(pos) {
+    var q = "[out:json][timeout:10];nwr(around:" + RAGGIO_OSM + "," + pos.lat + "," + pos.lon + ")" +
+      '["shop"~"^(supermarket|convenience|chemist|greengrocer)$"];out center tags 20;';
+    return fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) })
+      .then(function (r) { if (!r.ok) throw new Error("risposta " + r.status); return r.json(); })
+      .then(function (d) {
+        var visti = {};
+        return (d.elements || []).map(function (e) {
+          var c = e.center || e, nome = nomeNegozio(e.tags || {});
+          return { nome: nome, m: c.lat != null ? distanza(pos, { lat: c.lat, lon: c.lon }) : RAGGIO_OSM };
+        }).filter(function (x) { if (!x.nome || visti[x.nome]) return false; visti[x.nome] = true; return true; })
+          .sort(function (a, b) { return a.m - b.m; });
+      });
+  }
+  function chiudiProposta() { var b = $("proposta-negozio"); b.hidden = true; b.innerHTML = ""; }
+  function scegliNegozio(nome, pos) {
+    $("negozio").value = nome; stato.negozio = nome;
+    if (pos) ricordaPosizione(nome, pos);
+    salva(); chiudiProposta();
+    nota("nota-negozio", "Negozio: " + nome + ".", "ok");
+  }
+  function bottone(testo, classe, azione) {
+    var b = document.createElement("button"); b.type = "button"; b.className = classe || ""; b.textContent = testo; b.onclick = azione; return b;
+  }
+  function elencoVicini(lista, pos) {
+    var box = $("proposta-negozio"); box.innerHTML = ""; box.hidden = false;
+    var t = document.createElement("b"); t.textContent = lista.length ? "Negozi qui vicino" : "Nessun negozio trovato qui vicino"; box.appendChild(t);
+    var v = document.createElement("div"); v.className = "vicini";
+    lista.forEach(function (x) { v.appendChild(bottone(x.nome + " · " + Math.round(x.m) + " m", "", function () { scegliNegozio(x.nome, pos); })); });
+    v.appendChild(bottone("Non c'è: lo scrivo o lo detto", "", function () { chiudiProposta(); $("negozio").focus(); }));
+    box.appendChild(v);
+  }
+  function proponiNegozio(lista, pos) {
+    var box = $("proposta-negozio"); box.innerHTML = ""; box.hidden = false;
+    var t = document.createElement("b"); t.textContent = "Sei da " + lista[0].nome + "?"; box.appendChild(t);
+    var f = document.createElement("div"); f.className = "fila";
+    f.appendChild(bottone("Sì", "primary", function () { scegliNegozio(lista[0].nome, pos); }));
+    f.appendChild(bottone("Altro", "ghost", function () {
+      /* gli altri vicini: se la proposta veniva dai negozi noti, chiedo anche a OpenStreetMap */
+      if (lista.osm) elencoVicini(lista.slice(1), pos);
+      else negoziOsm(pos).then(function (l) { elencoVicini(l.filter(function (x) { return x.nome !== lista[0].nome; }), pos); })
+        .catch(function () { elencoVicini([], pos); });
+    }));
+    box.appendChild(f);
+  }
+  function doveSono(automatica) {
+    if (!navigator.geolocation) { if (!automatica) nota("nota-negozio", "Questo telefono non mi dà la posizione: scrivi o detta il negozio.", "allarme"); return; }
+    if (!automatica) nota("nota-negozio", "Cerco dove sei…");
+    navigator.geolocation.getCurrentPosition(function (g) {
+      var pos = { lat: g.coords.latitude, lon: g.coords.longitude, t: Date.now() };
+      ultimaPosizione = pos;
+      if (automatica && stato.prodotti.length) return;   /* nel frattempo hai già iniziato la spesa */
+      var noti = negoziNoti(pos);
+      if (noti.length) {
+        if (automatica && noti[0].nome === stato.negozio) return;   /* sei già dove dice il campo */
+        nota("nota-negozio", NOTA_NEGOZIO); proponiNegozio(noti, pos); return;
+      }
+      negoziOsm(pos).then(function (l) {
+        if (automatica && (stato.prodotti.length || (l.length && l[0].nome === stato.negozio))) return;
+        nota("nota-negozio", NOTA_NEGOZIO);
+        if (!l.length) { if (!automatica) elencoVicini([], pos); return; }
+        l.osm = true;
+        if (automatica) proponiNegozio(l, pos); else elencoVicini(l, pos);
+      }).catch(function () {
+        if (!automatica) nota("nota-negozio", "Non riesco a chiedere a OpenStreetMap (manca la rete?): scrivi o detta il negozio.", "allarme");
+      });
+    }, function (e) {
+      if (automatica) return;
+      nota("nota-negozio", e && e.code === 1
+        ? "Il permesso della posizione è negato: riattivalo dalle impostazioni del sito, oppure scrivi o detta il negozio."
+        : "Non riesco a sapere dove sei: scrivi o detta il negozio.", "allarme");
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+  $("btn-dove").onclick = function () { chiudiProposta(); doveSono(false); };
 
   /* ---------- scontrino: numero del documento Esselunga, 4 cifre - 4 cifre ---------- */
 
@@ -1141,15 +1379,18 @@
   $("scatole-meno").onclick = function () { cambiaSac("scatole", -1); };
   $("scatole-piu").onclick = function () { cambiaSac("scatole", 1); };
   [["prezzo-busta", "prezzoBusta"], ["prezzo-scatola", "prezzoScatola"]].forEach(function (c) {
-    $(c[0]).oninput = function () { var n = numero(this.value); if (n != null) { stato[c[1]] = n; salva(); disegnaTotale(); } };
+    $(c[0]).oninput = function () { var n = numero(this.value); if (n != null) { stato[c[1]] = n; salva(); disegnaTotale(); aggiornaConteggio(); } };
     $(c[0]).onchange = function () { this.value = euro(stato[c[1]]); };   /* campo svuotato o storto: torna il prezzo valido */
   });
   var vista = "inserimento";
 
+  /* barra in basso, sempre in vista (Carlo, 02/12/2026): quanto ho speso finora e quanti articoli */
   function aggiornaConteggio() {
-    var n = stato.prodotti.length, a = totaleArticoli();
+    var n = stato.prodotti.length, a = totaleArticoli(), t = calcolaTotale();
     $("conteggio").innerHTML = n === 0 ? "Lista vuota"
-      : "<b>" + n + "</b> " + (n === 1 ? "prodotto" : "prodotti") + " · " + a + " " + (a === 1 ? "articolo" : "articoli");
+      : "<b>" + euro(t.totale) + " €</b> · <b>" + a + "</b> " + (a === 1 ? "articolo" : "articoli") +
+        "<small>" + n + " " + (n === 1 ? "prodotto" : "prodotti") + " in lista" +
+        (t.senza ? " · " + t.senza + " senza prezzo" : "") + "</small>";
   }
 
   function mostraVista(v) {
@@ -1179,9 +1420,8 @@
   var NOMI_UNITA = { G: "gr", KG: "kg", ML: "ml", CL: "cl", LT: "lt", PZ: "pezzi", UOVA: "uova", ROTOLI: "rotoli" };
 
   /* totale della spesa: prezzo della confezione × pezzi; chi non ha il prezzo resta fuori e lo dico */
-  function disegnaTotale() {
-    var box = $("riep-totale"), totale = 0, senza = 0;
-    box.hidden = stato.prodotti.length === 0;
+  function calcolaTotale() {
+    var totale = 0, senza = 0;
     stato.prodotti.forEach(function (p) {
       if (p.banco) {
         (p.voci || []).forEach(function (v) { if (v.prezzo == null) senza++; else totale += v.prezzo; });
@@ -1192,18 +1432,64 @@
     });
     totale += sacchettiSpesa().euro;   /* il sacchetto si paga anche se il prezzo del prodotto manca (come nel workflow) */
     totale += stato.buste * stato.prezzoBusta + stato.scatole * stato.prezzoScatola;
+    return { totale: Math.round(totale * 100 + 1e-6) / 100, senza: senza };
+  }
+  /* prodotti sospetti quando il totale non torna (Carlo, 11/12/2026): prima gli scontati, poi quelli col
+     prezzo proposto dall'app e mai toccato */
+  function sospetti() {
+    var nome = function (p) { return [p.marca, p.alimento].filter(Boolean).join(" · ") || p.barcode || "senza nome"; };
+    var riga_ = function (p, perche) {
+      return nome(p) + ": " + (p.prezzoConfezione != null ? euro(p.prezzoConfezione) + " €" : "senza prezzo") + " (" + perche + ")";
+    };
+    var a = [], b = [];
+    stato.prodotti.forEach(function (p) {
+      if (p.banco) return;
+      if (p.scontato) a.push(riga_(p, "scontato" + (p.scontoPerc ? " del " + testoNumero(p.scontoPerc) + "%" : "")));
+      else if (p.prezzoProposto) b.push(riga_(p, "prezzo proposto dall'app"));
+    });
+    return a.concat(b);
+  }
+  function disegnaTotale() {
+    var box = $("riep-totale"), t = calcolaTotale(), senza = t.senza;
+    box.hidden = stato.prodotti.length === 0;
     box.innerHTML = "<span>Totale spesa</span>";
     var cifra = document.createElement("b"); cifra.style.fontSize = "22px";
-    cifra.textContent = euro(Math.round(totale * 100 + 1e-6) / 100) + " €";
+    cifra.textContent = euro(t.totale) + " €";
     box.appendChild(cifra);
     var dett = document.createElement("div"); dett.style.cssText = "color: var(--ink-2); font-size: 14px; margin-top: 4px";
-    var sac = [];
-    if (stato.buste) sac.push(stato.buste + (stato.buste === 1 ? " busta" : " buste"));
-    if (stato.scatole) sac.push(stato.scatole + (stato.scatole === 1 ? " scatola" : " scatole"));
-    dett.textContent = totaleArticoli() + " articoli" + (sac.length ? " (con " + sac.join(" e ") + ")" : "") +
+    /* articoli scomposti (Carlo, 11/12/2026), da confrontare con la riga «ART» dello scontrino; i sacchetti
+       dell'ortofrutta non sono articoli */
+    var tot = totaleArticoli(), merce = tot - stato.buste - stato.scatole;
+    dett.textContent = tot + " articoli = " + merce + (merce === 1 ? " pezzo" : " pezzi") + " + " + stato.buste + (stato.buste === 1 ? " busta" : " buste") +
+      " + " + stato.scatole + (stato.scatole === 1 ? " scatola" : " scatole") +
       (senza ? " · " + senza + (senza === 1 ? " prodotto senza prezzo, non contato" : " prodotti senza prezzo, non contati") : "");
     box.appendChild(dett);
+    /* totale dello scontrino scritto da Carlo (02/12/2026): facoltativo, se c'è dico di quanto non torna */
+    var scr = numero(stato.totaleScontrino), diff = scr == null ? null : tondo(t.totale - scr);
+    if (scr != null) {
+      var d = document.createElement("div");
+      if (Math.abs(diff) < 0.005) { d.className = "differenza ok"; d.textContent = "Torna con lo scontrino al centesimo"; }
+      else {
+        d.className = "differenza allarme";
+        d.textContent = "Differenza con lo scontrino: " + (diff > 0 ? "+" : "−") + euro(Math.abs(diff)) + " € (l'app conta " +
+          (diff > 0 ? "di più" : "di meno") + "). Controlla i prezzi scritti";
+        var sosp = sospetti();
+        if (sosp.length) {
+          var sp = document.createElement("div"); sp.textContent = "Da controllare per primi:"; sp.style.marginTop = "6px";
+          var ul = document.createElement("ul"); ul.className = "sospetti";
+          sosp.forEach(function (s) { var li = document.createElement("li"); li.textContent = s; ul.appendChild(li); });
+          d.appendChild(sp); d.appendChild(ul);
+        }
+      }
+      box.appendChild(d);
+    }
+    $("riep-scontrino").hidden = stato.prodotti.length === 0;
+    if (document.activeElement !== $("totale-scontrino")) $("totale-scontrino").value = scr == null ? "" : euro(scr);
   }
+  $("totale-scontrino").oninput = function () { stato.totaleScontrino = this.value.trim(); salva(); disegnaTotale(); };
+  $("totale-scontrino").onchange = function () {
+    var n = numero(this.value); stato.totaleScontrino = n == null ? "" : euro(n); this.value = stato.totaleScontrino; salva(); disegnaTotale();
+  };
 
   function disegnaRiepilogo() {
     var neg = $("riep-negozio");
@@ -1372,6 +1658,17 @@
     if (!stato.chiave) { collega(); return; }
     if (!controllaDocumento()) { nota("nota-invio", "Il numero dello scontrino non è nel formato 0000-0000: correggilo in alto o cancellalo.", "allarme"); return; }
     if (!stato.negozio && !confirm("Non hai indicato il negozio: senza, sarà difficile abbinare la spesa allo scontrino. Invio lo stesso?")) return;
+    /* totale dello scontrino (Carlo, 11/12/2026): prima di mandare a n8n l'app dice se torna */
+    var scr = numero(stato.totaleScontrino), app = calcolaTotale().totale;
+    if (scr == null) {
+      if (!confirm("Non hai scritto il totale dello scontrino: non posso controllare se la somma torna. Invio lo stesso?")) {
+        $("totale-scontrino").focus(); return;
+      }
+    } else if (Math.abs(tondo(app - scr)) >= 0.005) {
+      var s = sospetti();
+      if (!confirm("L'app conta " + euro(app) + " €, lo scontrino " + euro(scr) + " € (differenza " + euro(Math.abs(tondo(app - scr))) + " €)." +
+        (s.length ? "\nDa controllare: " + s.slice(0, 3).join("; ") + "." : "") + "\nInvio lo stesso?")) return;
+    }
     inviando = true;
     $("btn-invia").disabled = true;
     nota("nota-invio", "Invio in corso…");
@@ -1381,7 +1678,8 @@
       spesa: { idSpesa: stato.idSpesa, negozio: stato.negozio, oraPrimoProdotto: stato.oraPrimo, oraInvio: adesso(),
         documento: stato.documento, dataScontrino: stato.dataScontrino,
         buste: stato.buste, prezzoBusta: stato.prezzoBusta, scatole: stato.scatole, prezzoScatola: stato.prezzoScatola,
-        note: (stato.note || "").replace(/\s+/g, " ").trim().toUpperCase() },
+        note: (stato.note || "").replace(/\s+/g, " ").trim().toUpperCase(),
+        totaleScontrino: numero(stato.totaleScontrino) },
       prodotti: stato.prodotti.map(function (p) {
         return {
           id: p.id, dataOra: p.dataOra, barcode: p.barcode, pezzi: p.pezzi, quantita: p.quantita, unita: p.unita,
@@ -1398,6 +1696,7 @@
       if (d && d.ok) {
         stato.prodotti = []; stato.idSpesa = ""; stato.oraPrimo = ""; stato.buste = 0; stato.scatole = 0;
         stato.note = ""; $("note-spesa").value = "";
+        stato.totaleScontrino = ""; $("totale-scontrino").value = "";
         stato.documento = ""; stato.dataScontrino = ""; mostraScontrino(); controllaDocumento();
         salva();
         disegnaRiepilogo(); aggiornaConteggio();
@@ -1423,6 +1722,7 @@
   mostraStato();
   aggiornaConteggio();
   proponiFotocamera();
+  if (stato.prodotti.length === 0) doveSono(true);   /* spesa nuova: propongo il negozio dove sei */
 })();
 </script>
 </body>
