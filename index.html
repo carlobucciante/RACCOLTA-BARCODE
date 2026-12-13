@@ -484,12 +484,16 @@
 
   var stato = { prodotti: [], idSpesa: "", oraPrimo: "", negozio: "", negozi: [], chiave: "", documento: "", dataScontrino: "", catalogo: {},
     buste: 0, scatole: 0, prezzoBusta: 0.10, prezzoScatola: 0.75, prezzoSacchetto: 0.01, note: "", totaleScontrino: "",
-    posizioniNegozi: {} };
+    posizioniNegozi: {}, versionePosizioni: 0 };
   try {
     var salvato = JSON.parse(localStorage.getItem(MEMORIA) || "null");
     if (salvato && typeof salvato === "object") { for (var k in stato) if (salvato[k] !== undefined) stato[k] = salvato[k]; }
   } catch (e) {}
   function salva() { try { localStorage.setItem(MEMORIA, JSON.stringify(stato)); } catch (e) {} }
+  /* 13/12/2026: fino a oggi scrivere un negozio a casa (scontrino registrato dopo) legava quel nome alla posizione
+     di casa: a Cesate l'app proponeva Esselunga Lainate a 1 m. Le posizioni ricordate prima di oggi si buttano
+     una volta sola; il telefono le reimpara in negozio */
+  if (stato.versionePosizioni !== 2) { stato.posizioniNegozi = {}; stato.versionePosizioni = 2; salva(); }
 
   /* ---------- utilità ---------- */
 
@@ -1237,8 +1241,10 @@
   $("negozio").oninput = function () { stato.negozio = this.value.toUpperCase(); salva(); };
   $("negozio").onchange = function () {
     this.value = this.value.toUpperCase().replace(/\s+/g, " ").trim(); stato.negozio = this.value;
-    /* scritto o dettato subito dopo una ricerca 📍: la posizione resta legata a questo nome */
-    if (this.value && ultimaPosizione && Date.now() - ultimaPosizione.t < 15 * 60000) ricordaPosizione(this.value, ultimaPosizione);
+    /* la posizione si lega al nome scritto SOLO dopo «Non c'è: lo scrivo o lo detto» dell'elenco dei vicini
+       (13/12/2026): scrivere un negozio a casa, per uno scontrino vecchio, non deve insegnare niente */
+    if (this.value && nomeDaScrivere && Date.now() - nomeDaScrivere.t < 15 * 60000) ricordaPosizione(this.value, nomeDaScrivere);
+    nomeDaScrivere = null;
     salva();
   };
   function mostraNegozi() {
@@ -1259,6 +1265,7 @@
   var STACCO = 25;        /* metri: se il secondo negozio è più vicino di così al primo, è un dubbio e si chiede */
   var PRECISIONE = 100;   /* metri: con una posizione meno precisa di così si chiede */
   var ultimaPosizione = null;
+  var nomeDaScrivere = null;   /* posizione in attesa del nome, dopo «Non c'è: lo scrivo o lo detto» */
   function distanza(a, b) {
     var r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
     var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
@@ -1333,7 +1340,7 @@
     var t = document.createElement("b"); t.textContent = titolo || (lista.length ? "Negozi qui vicino" : "Nessun negozio trovato qui vicino"); box.appendChild(t);
     var v = document.createElement("div"); v.className = "vicini";
     lista.forEach(function (x) { v.appendChild(bottone(x.nome + " · " + Math.round(x.m) + " m", "", function () { scegliNegozio(x.nome, pos); })); });
-    v.appendChild(bottone("Non c'è: lo scrivo o lo detto", "", function () { chiudiProposta(); $("negozio").focus(); }));
+    v.appendChild(bottone("Non c'è: lo scrivo o lo detto", "", function () { nomeDaScrivere = pos || null; chiudiProposta(); $("negozio").focus(); }));
     box.appendChild(v);
   }
   /* riconosciuto: lo scrivo da solo; «Non è questo» toglie il ricordo appena scritto e mostra gli altri vicini */
