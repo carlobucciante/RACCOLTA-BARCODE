@@ -1120,6 +1120,19 @@
     });
   });
 
+  /* Carlo detta con Wispr Flow, che lascia uno spazio in fondo ("500 "). Nei campi dei numeri lo tolgo subito; negli
+     altri solo uscendo dal campo, altrimenti scrivendo "LATTE INTERO" sparirebbe lo spazio fra le due parole */
+  var CAMPO_NUMERO = /^(per-conf|quantita|sconto-perc|prezzo-(conf|pieno|kg|sacchetto|busta|scatola)|totale-scontrino|voce-(quantita|prezzo)-\d+)$/;
+  function togliSpazi(e) {
+    var el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.type !== "text") return;
+    if (e.type === "input" && !(CAMPO_NUMERO.test(el.id) && /^\s*[\d.,]+\s*$/.test(el.value))) return;
+    var v = el.value.trim();
+    if (v !== el.value) el.value = v;
+  }
+  document.addEventListener("input", togliSpazi, true);
+  document.addEventListener("change", togliSpazi, true);
+
   var testiInNota = "";   /* messi nelle note al primo tocco: lo dico anche se serve «Aggiungi lo stesso» */
   $("btn-aggiungi").onclick = function () {
     testiInNota = raccogliTesti() || testiInNota;
